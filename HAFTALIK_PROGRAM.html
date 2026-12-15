@@ -3685,5 +3685,55 @@ const _rs=renderSide;renderSide=function(){_rs.apply(this,arguments);try{apply()
 try{apply();}catch(e){}
 })();
 </script>
+
+<style id="staff-pin-style">
+#dPin{margin-left:auto;white-space:nowrap}
+#drawer:not([data-tab="staff"]) #dPin{display:none}
+#dPin.on{background:var(--primary,#0e4a57);color:#fff;border-color:var(--primary,#0e4a57)}
+#drawer.pinned[data-tab="staff"] #drawerGrip{cursor:grab}
+#drawer.pinned.dragging[data-tab="staff"] #drawerGrip{cursor:grabbing}
+@media(max-width:600px){#dPin{display:none!important}}
+</style>
+<script id="staff-pin">
+(function(){
+const KEY='wk_staff_pin',d=document.getElementById('drawer'),grip=document.getElementById('drawerGrip'),close=document.getElementById('dClose');
+let pos=null;try{pos=JSON.parse(localStorage.getItem(KEY)||'null');}catch(e){}
+const btn=document.createElement('button');btn.type='button';btn.className='btn sm';btn.id='dPin';
+grip.insertBefore(btn,close);
+function store(){try{if(pos)localStorage.setItem(KEY,JSON.stringify(pos));else localStorage.removeItem(KEY);}catch(e){}}
+function label(){btn.textContent=pos?'📌 Sabit':'📌 Sabitle';btn.classList.toggle('on',!!pos);btn.title=pos?'Panel sabit: başlığından sürükleyin. Tıklayarak sabitlemeyi kaldırın.':'Paneli sabitle: istediğiniz yere sürükleyin; satır seçerken yerinde ve açık kalır.';d.classList.toggle('pinned',!!pos);}
+function clamp(){const w=d.offsetWidth||440,h=d.offsetHeight||300;pos.left=Math.max(0,Math.min(innerWidth-Math.min(w,innerWidth)-0,pos.left));pos.top=Math.max(0,Math.min(innerHeight-Math.min(h,innerHeight),pos.top));}
+function applyPin(){
+  const vw=innerWidth,vh=innerHeight,m=10,w=Math.min(440,vw-2*m);
+  d.dataset.mode='pinned';
+  d.style.width=w+'px';d.style.transform='none';d.style.maxHeight=(vh-2*m)+'px';d.style.height='auto';
+  clamp();
+  d.style.left=Math.round(pos.left)+'px';d.style.setProperty('top',Math.round(pos.top)+'px','important');
+  const ar=document.getElementById('drawerArrow');if(ar)ar.hidden=true;
+}
+const basePlace=placeBubble;
+placeBubble=function(anchor){if(pos&&innerWidth>600){applyPin();return;}return basePlace.apply(this,arguments);};
+btn.addEventListener('click',e=>{
+  e.stopPropagation();
+  if(pos){pos=null;store();label();d.dataset.mode='menu';placeDrawer();return;}
+  const b=d.getBoundingClientRect();pos={left:b.left,top:b.top};store();label();applyPin();
+});
+// sürükleme
+let drag=null;
+grip.addEventListener('pointerdown',e=>{
+  if(!pos||innerWidth<=600||d.dataset.tab!=='staff'||e.button!==0||e.target.closest('button'))return;
+  const b=d.getBoundingClientRect();drag={x:e.clientX,y:e.clientY,left:b.left,top:b.top};
+  d.classList.add('dragging');grip.setPointerCapture(e.pointerId);e.preventDefault();
+});
+grip.addEventListener('pointermove',e=>{
+  if(!drag)return;
+  pos.left=drag.left+e.clientX-drag.x;pos.top=drag.top+e.clientY-drag.y;applyPin();
+});
+function endDrag(){if(!drag)return;drag=null;d.classList.remove('dragging');store();}
+grip.addEventListener('pointerup',endDrag);grip.addEventListener('pointercancel',endDrag);
+addEventListener('resize',()=>{if(pos&&d.classList.contains('open')&&d.dataset.tab==='staff'&&innerWidth>600)applyPin();});
+label();
+})();
+</script>
 </body>
 </html>
