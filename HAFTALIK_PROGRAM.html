@@ -1812,13 +1812,25 @@ function weekLoads(){const keep=S.cur,n={};try{for(const k of Object.keys(S.week
   const full=Object.values(n).filter(x=>x),avg=full.reduce((a,b)=>a+b,0)/(full.length||1),out={};
   for(const k in n){const x=n[k],t=!x?['😴','Boş','bos']:x<avg*.75?['😊','Sakin','sakin']:x>avg*1.25?['😫','Yoğun','yogun']:['😐','Normal','normal'];out[k]=`<span class="wkload ${t[2]}" title="${x} iş satırı"><i>${WK_ICO[t[2]]}</i>${t[1]}</span>`;}
   return out;}
-function fillWeekList(){const L=$('#wkList'),LD=weekLoads();L.innerHTML=Object.keys(S.weeks).sort().map(k=>`<div class="wkrow${!GK&&k===S.cur?' on':''}"><button type="button" class="wkpick" data-k="${k}"><span>${weekLabel(k)}</span>${LD[k]}</button><button type="button" class="wkdel" data-del="${k}" title="Bu haftayı sil" aria-label="${weekLabel(k)} haftasını sil">✕</button></div>`).join('');}
+function monthOfWeek(k){return iso(addDays(fromIso(k),3)).slice(0,7);}
+var WK_OPEN=new Set();
+function fillWeekList(){const L=$('#wkList'),LD=weekLoads(),G_={};
+  Object.keys(S.weeks).sort().forEach(k=>(G_[monthOfWeek(k)]=G_[monthOfWeek(k)]||[]).push(k));
+  L.innerHTML=Object.entries(G_).map(([m,ks])=>{const o=WK_OPEN.has(m),cur=!GK&&ks.includes(S.cur);return `<button type="button" class="wkmon${o?' open':''}${cur?' cur':''}" data-m="${m}" aria-expanded="${o}"><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg><b>${AY[+m.slice(5)-1]} ${m.slice(0,4)}</b><span>${ks.length} hafta</span></button>`+(o?'<div class="wkgrp">'+ks.map(k=>`<div class="wkrow${!GK&&k===S.cur?' on':''}"><button type="button" class="wkpick" data-k="${k}"><span>${weekLabel(k)}</span>${LD[k]}</button><button type="button" class="wkdel" data-del="${k}" title="Bu haftayı sil" aria-label="${weekLabel(k)} haftasını sil">✕</button></div>`).join('')+'</div>':'');}).join('');}
 (function(){
   const st=document.createElement('style');st.textContent=`
 #weekSel{display:none!important}
 #wkBtn{border:none;height:30px;min-width:210px;padding:0 26px 0 12px;font:inherit;font-weight:700;color:var(--ink);background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23333' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 9px center;text-align:left;cursor:pointer}
 #wkList{position:fixed;z-index:9000;background:#fff;border:1px solid #c9ccd1;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.16);max-height:min(640px,70vh);overflow-y:auto;min-width:340px;padding:4px}
 #wkList[hidden]{display:none}
+#wkList .wkmon{display:flex;align-items:center;gap:8px;width:100%;height:36px;padding:0 10px;border:0;border-radius:6px;background:none;font:inherit;color:#0e4a57;cursor:pointer;text-align:left}
+#wkList .wkmon:hover{background:#f1f5f6}
+#wkList .wkmon.open{background:#f6efe0}
+#wkList .wkmon b{flex:1;font-size:12.5px;letter-spacing:.06em}
+#wkList .wkmon span{font-size:11.5px;color:#7a8589}
+#wkList .wkmon.cur span{color:#1967d2;font-weight:700}
+#wkList .wkmon svg{transition:transform .15s}#wkList .wkmon.open svg{transform:rotate(90deg)}
+.wkgrp{padding:3px 0 6px 12px}
 .wkrow{display:flex;align-items:center;border-radius:6px}
 .wkrow:hover{background:#f1f5f6}
 .wkrow.on{background:#1967d2}.wkrow.on .wkpick{color:#fff}.wkrow.on .wkdel{color:#cfe0fa}
@@ -1839,8 +1851,8 @@ body.ghostweek :is(#weekTitleRow,#desktopSmartSearch,.sheet,.main>.hint,#xbar,#p
   const g=document.createElement('div');g.id='ghostBox';g.innerHTML='<h3 id="ghostLbl"></h3><p>Bu hafta için program yok.</p><button type="button" class="btn gold" id="ghostNew">+ Bu haftayı ekle</button>';
   document.querySelector('.sheet').before(g);
   $('#ghostNew').onclick=()=>$('#newW').click();
-  b.onclick=()=>{L.hidden=!L.hidden;if(L.hidden)return;fillWeekList();const r=b.getBoundingClientRect();L.style.left=r.left+'px';L.style.top=(r.bottom+3)+'px';const on=L.querySelector('.on');if(on)L.scrollTop=on.offsetTop-L.clientHeight/2;};
-  L.onclick=e=>{const d=e.target.closest('[data-del]');if(d){L.hidden=true;return askDelWeek(d.dataset.del);}const p=e.target.closest('[data-k]');if(p){L.hidden=true;GK=null;goto(p.dataset.k);}};
+  b.onclick=()=>{L.hidden=!L.hidden;if(L.hidden)return;WK_OPEN=new Set([monthOfWeek(GK||S.cur)]);fillWeekList();const r=b.getBoundingClientRect();L.style.left=r.left+'px';L.style.top=(r.bottom+3)+'px';const on=L.querySelector('.on');if(on)L.scrollTop=on.offsetTop-L.clientHeight/2;};
+  L.onclick=e=>{const mo=e.target.closest('[data-m]');if(mo){const m=mo.dataset.m;WK_OPEN.has(m)?WK_OPEN.delete(m):WK_OPEN.add(m);return fillWeekList();}const d=e.target.closest('[data-del]');if(d){L.hidden=true;return askDelWeek(d.dataset.del);}const p=e.target.closest('[data-k]');if(p){L.hidden=true;GK=null;goto(p.dataset.k);}};
   document.addEventListener('mousedown',e=>{if(!L.hidden&&!L.contains(e.target)&&e.target!==b)L.hidden=true;},true);
   document.addEventListener('keydown',e=>{if(e.key==='Escape')L.hidden=true;},true);
   const block=e=>{if(GK&&!(e.target.closest&&e.target.closest('dialog,input,textarea,select,button')))e.stopImmediatePropagation();};
