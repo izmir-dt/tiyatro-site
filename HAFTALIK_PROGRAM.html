@@ -450,7 +450,7 @@ header.app nav .dd-trigger.on{background:#d39a3d;border-color:#d39a3d;color:#2b1
     <input type="file" id="fileM" accept=".html,.htm,.json" hidden>
     <div id="weekTitleRow">
       <div><h2 id="weekTitle"></h2><div class="wsub" id="weekSub"></div></div>
-      <div class="tbtns"><button class="titlebar-btn" id="printB">🖨 Yazdır / PDF</button><button class="titlebar-btn" id="expX">Excel indir</button><button class="titlebar-btn" id="expJ" title="Haftalık programı resim (JPG) olarak indir">JPG indir</button></div>
+      <div class="tbtns"><button class="titlebar-btn" id="printB">🖨 Yazdır / PDF</button><button class="titlebar-btn" id="printAllB" title="Kayıtlı tüm haftalık programları tek seferde yazdır">🖨 Tüm haftalar</button><button class="titlebar-btn" id="expX">Excel indir</button><button class="titlebar-btn" id="expJ" title="Haftalık programı resim (JPG) olarak indir">JPG indir</button></div>
     </div>
     <section id="desktopSmartSearch"><label class="smart-label" for="smartSearch-desktop">Akıllı personel arama</label><div class="smart-input"><input id="smartSearch-desktop" type="search" data-smart-search="desktop" placeholder="Kişi adı veya kısa adı yazın — tüm haftalardaki görevler" autocomplete="off"><button type="button" data-smart-clear="desktop" aria-label="Aramayı temizle">✕</button></div><div id="smartResults-desktop" class="smart-results" aria-live="polite" hidden></div></section>
     <div class="sheet"><div class="doc" id="doc"></div></div>
@@ -3738,6 +3738,80 @@ function endDrag(){if(!drag)return;drag=null;d.classList.remove('dragging');stor
 grip.addEventListener('pointerup',endDrag);grip.addEventListener('pointercancel',endDrag);
 addEventListener('resize',()=>{if(pos&&d.classList.contains('open')&&d.dataset.tab==='staff'&&innerWidth>600)applyPin();});
 label();
+})();
+</script>
+
+<style id="notify-style">
+.toast{display:flex;align-items:center;gap:8px;max-width:min(92vw,520px);text-align:left}
+.toast::before{flex:none;font-weight:800}
+#toast.t-ok{background:#1d6b3a}#toast.t-ok::before{content:'✓'}
+#toast.t-warn{background:#9a5b00}#toast.t-warn::before{content:'!'}
+#toast.t-err{background:#9b1c1c}#toast.t-err::before{content:'✕'}
+#toast{box-shadow:0 6px 22px rgba(20,40,50,.28)}
+#pa-note{margin:8px 0 0;font:600 12px/1.5 Manrope,sans-serif;color:var(--muted)}
+#dlg .pa-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:10px 0}
+#dlg .pa-grid label{font:700 12px Manrope,sans-serif;display:block}
+#dlg .pa-grid select{width:100%;margin-top:4px;padding:8px;border:1px solid var(--border,#d9ccb1);border-radius:8px;font:500 13px Manrope,sans-serif}
+#dlg .pa-chk{display:flex;gap:8px;align-items:center;font:600 13px Manrope,sans-serif}
+</style>
+<script id="notify-and-print-all">
+(function(){
+/* ---- Site içi bildirimler: türüne göre renk + simge ---- */
+let lastErrAt=0,lastEdit=0,lastNote=0,lastSyncNote=0,lastSyncErr=0;
+const KINDS={err:/dolu|oluşturulamadı|oluşturulamad|hata|okunamadı|ulaşılamadı|başarısız|yapılamadı|kaydedilemedi/i,ok:/kaydedildi|indirildi|eklendi|silindi|yüklendi|kuruldu|gönderildi|güncellendi|kopyalandı|hazırlan/i,warn:/seçin|kontrol|görevlendirilemez|önce|yok\b|geçersiz|boş/i};
+toast=function(m,kind){
+  const el=document.getElementById('toast');if(!el)return;
+  kind=kind||(KINDS.err.test(m)?'err':KINDS.ok.test(m)?'ok':KINDS.warn.test(m)?'warn':'');
+  if(kind==='err')lastErrAt=Date.now();
+  el.classList.remove('t-ok','t-warn','t-err');if(kind)el.classList.add('t-'+kind);
+  el.textContent=m;el.classList.add('on');clearTimeout(el._t);
+  el._t=setTimeout(()=>el.classList.remove('on'),kind==='err'?4800:kind==='warn'?3400:2400);
+};
+const _snap=snap;snap=function(){lastEdit=Date.now();return _snap.apply(this,arguments);};
+const _sf=saveFlush;
+saveFlush=function(){
+  const r=_sf.apply(this,arguments),n=Date.now();
+  if(n-lastEdit<4000&&n-lastNote>5000&&n-lastErrAt>1500){lastNote=n;toast('Değişiklikler kaydedildi','ok');}
+  return r;
+};
+const _chip=chip;
+chip=function(st,text){
+  const r=_chip.apply(this,arguments),n=Date.now();
+  if(st==='ok'&&n-lastEdit<20000&&n-lastSyncNote>8000){lastSyncNote=n;toast('☁ E-Tabloya da kaydedildi','ok');}
+  else if(st==='err'&&n-lastSyncErr>20000){lastSyncErr=n;toast(String(text||'E-Tabloya kaydedilemedi')+' — değişiklikler bu tarayıcıda saklı','err');}
+  return r;
+};
+/* ---- Tüm haftalık programları tek seferde yazdır ---- */
+function weekHasContent(k){const keep=S.cur;try{S.cur=k;return items().some(i=>String(i.task||'').trim()||String(i.people||'').trim());}catch(e){return true;}finally{S.cur=keep;}}
+function printAllWeeks(from,to,skipEmpty){
+  try{commitEdit();}catch(e){}try{saveFlush();}catch(e){}
+  let keys=Object.keys(S.weeks||{}).sort().filter(k=>(!from||k>=from)&&(!to||k<=to));
+  if(skipEmpty)keys=keys.filter(weekHasContent);
+  if(!keys.length)return toast('Yazdırılacak dolu hafta bulunamadı','warn');
+  const keep=S.cur,pages=[];
+  try{for(const k of keys){S.cur=k;prepareWorkPrint();const pg=document.getElementById('printPage');if(pg)pages.push(pg.outerHTML);}}
+  finally{S.cur=keep;try{prepareWorkPrint();}catch(e){}}
+  const css=[...document.querySelectorAll('style')].map(x=>x.textContent).join('\n');
+  let f=document.getElementById('printFrame');if(f)f.remove();f=document.createElement('iframe');f.id='printFrame';
+  f.style.cssText='position:fixed;right:0;bottom:0;width:1100px;height:800px;border:0;opacity:0;pointer-events:none;z-index:-1';
+  document.body.appendChild(f);const d=f.contentDocument;
+  d.open();d.write('<!doctype html><html lang="tr"><head><meta charset="utf-8"><title>TÜM HAFTALIK PROGRAMLAR</title><style>'+css+'</style><style>#mobileApp,#mobileShade{display:none!important}@media print{#printPage{break-after:page;page-break-after:always}#printPage:last-child{break-after:auto;page-break-after:auto}}</style></head><body>'+pages.join('')+'</body></html>');d.close();
+  toast(keys.length+' haftalık program yazdırmaya hazırlanıyor','ok');
+  const go=()=>{try{f.contentWindow.focus();f.contentWindow.print();}catch(e){toast('Yazdırma penceresi açılamadı','err');}setTimeout(()=>{f.remove();},120000);};
+  const imgs=[...d.images];Promise.all(imgs.map(i=>i.complete?1:new Promise(r=>{i.onload=i.onerror=r;}))).then(()=>setTimeout(go,200));
+}
+function openPrintAll(){
+  const keys=Object.keys(S.weeks||{}).sort();
+  if(!keys.length)return toast('Kayıtlı hafta yok','warn');
+  const opt=(sel)=>keys.map(k=>'<option value="'+k+'"'+(k===sel?' selected':'')+'>'+esc(weekLabel(k))+'</option>').join('');
+  ask('Tüm haftaları yazdır','<p id="pa-note">Her hafta ayrı bir A4 yatay sayfa olarak, tek yazdırma işinde çıkar. Toplam <b>'+keys.length+'</b> kayıtlı hafta var.</p><div class="pa-grid"><label>İlk hafta<select id="paFrom">'+opt(keys[0])+'</select></label><label>Son hafta<select id="paTo">'+opt(keys[keys.length-1])+'</select></label></div><label class="pa-chk"><input type="checkbox" id="paSkip" checked> Boş haftaları atla</label>',()=>{
+    const a=document.getElementById('paFrom').value,b=document.getElementById('paTo').value,sk=document.getElementById('paSkip').checked;
+    if(a>b){toast('İlk hafta son haftadan sonra olamaz','warn');return false;}
+    setTimeout(()=>printAllWeeks(a,b,sk),60);
+  });
+}
+const pb=document.getElementById('printAllB');if(pb)pb.addEventListener('click',openPrintAll);
+window.printAllWeeks=printAllWeeks;
 })();
 </script>
 </body>
