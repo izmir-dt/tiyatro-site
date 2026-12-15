@@ -2932,30 +2932,54 @@ function todayDlg(off){off=off||0;
 function monthReportDlg(){const cm=(S.cur||iso(new Date())).slice(0,7);
   wideDlg();ask('Aylık görev raporu — '+(S.unit||UNIT.name),
   '<div class="hd-grid"><label>Rapor ayı<input type="month" id="mrM" value="'+cm+'"></label>'+
-  '<label>Düzenleme tarihi<input type="date" id="mrD" value="'+iso(new Date())+'"></label>'+
+  reportFiltersHTML('mr')+'<label>Düzenleme tarihi<input type="date" id="mrD" value="'+iso(new Date())+'"></label>'+
   '<label class="full" style="flex-direction:row;align-items:center;gap:8px"><input type="checkbox" id="mrX" checked style="width:auto"> Kişi bazında ayrıntılı görev dökümü ekle</label>'+
   '<label>Hazırlayan (ad soyad / unvan)<textarea id="mrP" rows="2">'+esc(localStorage.getItem('mrP')||'')+'</textarea></label>'+
   '<label>Onaylayan (ad soyad / unvan)<textarea id="mrO" rows="2">'+esc(localStorage.getItem('mrO')||'')+'</textarea></label></div>'+
-  '<p class="hint" style="display:block;margin:10px 0 0">Kayıtlı tüm haftalar taranır; seçilen aya düşen günlerdeki görevler kişi bazında sayılır. Açılan pencerede “PDF olarak kaydet” seçin.</p>',
+  '<p class="hint" style="display:block;margin:10px 0 0">Yalnız seçilen aya ve filtrelere uyan görevler sayılır. Gün bazlı sayımda aynı kişi aynı gün iki oyunda çalışsa da 1 gün sayılır. Oyun filtresi görev metnindeki tırnak içine alınmış oyun adlarını kullanır. Açılan pencerede “PDF olarak kaydet” seçin.</p>',
   ()=>{const m=document.getElementById('mrM').value;if(!/^\d{4}-\d{2}$/.test(m)){toast('Ay seçin');return false;}
     localStorage.setItem('mrP',document.getElementById('mrP').value);localStorage.setItem('mrO',document.getElementById('mrO').value);
-    printMonthReport(m,document.getElementById('mrX').checked,document.getElementById('mrD').value,document.getElementById('mrP').value,document.getElementById('mrO').value);});}
-function monthStats(m){const keep=S.cur,per=new Map(),staffKey=p=>{const st=S.staff.find(x=>nk(x.s)===nk(p)||nk(x.full)===nk(p));return st?{k:nk(st.s),name:st.full||st.s,short:st.s,st}:{k:nk(p),name:p,short:p,st:null};};
-  let total=0;const days=new Set();
-  try{for(const k of Object.keys(S.weeks).sort()){const a=fromIso(k);if(iso(addDays(a,6)).slice(0,7)<m||k.slice(0,7)>m)continue;
-    S.cur=k;let its=[];try{its=items();}catch(e){continue;}
-    its.forEach(it=>{if(it.day==null||it.day<0)return;const d=iso(addDays(a,it.day));if(d.slice(0,7)!==m)return;
-      const ppl=[...new Set(splitPeople(it.people).filter(p=>/[A-Za-zÇĞİÖŞÜçğıöşü]{2}/.test(p)))];if(!ppl.length&&!it.task.trim())return;
-      if(it.task.trim()){total++;days.add(d);}
-      ppl.forEach(p=>{const s=staffKey(p);let o=per.get(s.k);if(!o){o={name:s.name,short:s.short,st:s.st,n:0,days:new Set(),we:0,list:[]};per.set(s.k,o);}
-        const wd=(new Date(d+'T00:00:00').getDay()+6)%7;o.n++;o.days.add(d);if(wd>=5)o.we++;o.list.push({d,time:it.time,place:it.place,task:it.task});});});}}
-  finally{S.cur=keep;}
-  S.staff.forEach(st=>{const k=nk(st.s);if(!per.has(k)&&!st.off)per.set(k,{name:st.full||st.s,short:st.s,st,n:0,days:new Set(),we:0,list:[]});});
-  const last=new Date(+m.slice(0,4),+m.slice(5),0).getDate();
-  per.forEach(o=>{let lv=0,rp=0;if(o.st)(o.st.absences||[]).forEach(a=>{for(let i=1;i<=last;i++){const d=m+'-'+String(i).padStart(2,'0');if(d>=a.start&&d<=a.end){if(a.type==='rapor')rp++;else lv++;}}});o.lv=lv;o.rp=rp;o.list.sort((x,y)=>(x.d+x.time).localeCompare(y.d+y.time));});
-  const rows=[...per.values()].sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name,'tr'));
-  return {rows,total,days:days.size};}
-function printMonthReport(m,detail,ddate,prep,appr){const R=monthStats(m),H=S.header||{},y=+m.slice(0,4),mo=+m.slice(5)-1;
+    const filters=readReportFilters('mr');if(!filters)return false;commitEdit();if(typeof saveFlush==='function')saveFlush();printMonthReport(m,document.getElementById('mrX').checked,document.getElementById('mrD').value,document.getElementById('mrP').value,document.getElementById('mrO').value,filters);});document.querySelector('#dlgF .gold').textContent='Yazdır / PDF';}
+/* Rapor filtreleri: programı değiştirmeden yalnızca çıktıdaki kayıtları süzer. */
+function reportEntries(){const keep=S.cur,out=[],seen=new Set();
+  try{for(const wk of Object.keys(S.weeks||{}).sort()){S.cur=wk;const a=fromIso(wk);
+    const g=G(),L=layout(g);if(!L||L.col.ppl==null||L.col.date==null)continue;const dm=rowDayMap(g,L);
+    for(let r=L.first;r<=L.end;r++){const v=c=>c==null?'':vtext(g,r,c);const it={day:dm[r],time:v(L.col.time),place:v(L.col.place),task:v(L.col.task),people:v(L.col.ppl)};if(it.day==null||it.day<0)continue;
+      const d=iso(addDays(a,it.day)),task=String(it.task||'').trim(),time=String(it.time||''),place=String(it.place||'');
+      const people=[...new Set(splitPeople(it.people).filter(p=>/[A-Za-zÇĞİÖŞÜçğıöşü]{2}/.test(p)).map(pk))];
+      if(!people.length)continue;
+      const id=JSON.stringify([d,time.trim(),nk(place),task,people.slice().sort()]);if(seen.has(id))continue;seen.add(id);
+      const plays=[...new Set([...task.matchAll(/[“"]([^”"]+)[”"]/g)].map(x=>x[1].replace(/\s+/g,' ').trim()))];
+      out.push({d,wk:iso(monday(fromIso(d))),time,place,task,people,plays});}}
+  }finally{S.cur=keep;}return out;}
+function reportMode(f){return {day:'Görevli gün',task:'Görev satırı',week:'Görevli hafta'}[f.mode]||'Görevli gün';}
+function reportRule(f){return f.mode==='task'?'Her görev satırı bir kez sayılır; bir satırda birden fazla oyun adı bulunması sayıyı artırmaz.':f.mode==='week'?'Pazartesi–Pazar arasındaki aynı hafta kişi başına bir kez sayılır. Yıllık ay sütunlarında hafta, filtreye uyan ilk görev tarihinin ayına yazılır; yıl toplamında tekrar sayılmaz.':'Aynı kişi aynı tarihte kaç oyunda veya görevde çalışırsa çalışsın 1 görevli gün sayılır. Farklı tarihler ayrı ayrı sayılır.';}
+function reportDateOK(d,f){const we=fromIso(d).getDay()%6===0;return (!f.from||d>=f.from)&&(!f.to||d<=f.to)&&(f.dayType!=='weekday'||!we)&&(f.dayType!=='weekend'||we);}
+function reportEntryOK(e,f){return reportDateOK(e.d,f)&&(!f.play||e.plays.some(p=>nk(p)===nk(f.play)))&&(!f.place||nk(e.place)===nk(f.place));}
+function reportPersonOK(k,f){return !f.persons||!f.persons.length||f.persons.includes(k);}
+function reportFiltersHTML(p){const E=reportEntries(),names=new Map();(S.staff||[]).forEach(s=>names.set(nk(s.s),s.full||s.s));E.forEach(e=>e.people.forEach(k=>{if(!names.has(k))names.set(k,k);}));
+  const opts=(a)=>a.sort((x,y)=>x.localeCompare(y,'tr')).map(x=>'<option value="'+esc(x)+'">'+esc(x)+'</option>').join('');
+  return '<label>Sayım biçimi<select id="'+p+'Mode"><option value="day">Gün bazlı (aynı gün = 1)</option><option value="task">Görev satırı bazlı</option><option value="week">Hafta bazlı (aynı hafta = 1)</option></select></label>'+
+  '<label>Gün türü<select id="'+p+'Day"><option value="all">Tüm günler</option><option value="weekday">Yalnız hafta içi</option><option value="weekend">Yalnız hafta sonu</option></select></label>'+
+  '<label>Başlangıç tarihi (isteğe bağlı)<input type="date" id="'+p+'From"></label><label>Bitiş tarihi (dahil, isteğe bağlı)<input type="date" id="'+p+'To"></label>'+
+  '<label>Oyun<select id="'+p+'Play"><option value="">Tüm oyunlar / işler</option>'+opts([...new Set(E.flatMap(e=>e.plays))])+'</select></label>'+
+  '<label>Görev yeri<select id="'+p+'Place"><option value="">Tüm görev yerleri</option>'+opts([...new Set(E.map(e=>e.place.trim()).filter(Boolean))])+'</select></label>'+
+  '<fieldset class="full" style="border:1px solid var(--border);border-radius:6px;padding:10px"><legend>Personel (seçim yapılmazsa tümü)</legend><div style="max-height:140px;overflow:auto;display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:7px">'+[...names].sort((a,b)=>a[1].localeCompare(b[1],'tr')).map(([k,name])=>'<label style="display:flex;flex-direction:row;align-items:center;gap:6px"><input type="checkbox" name="'+p+'Person" value="'+esc(k)+'" style="width:auto">'+esc(name)+'</label>').join('')+'</div></fieldset>'+
+  '<label class="full" style="flex-direction:row;gap:8px;align-items:center"><input type="checkbox" id="'+p+'Zero" checked style="width:auto"> Görevi olmayan personeli de göster</label>';}
+function readReportFilters(p){const v=s=>document.getElementById(p+s).value;const f={mode:v('Mode'),dayType:v('Day'),from:v('From'),to:v('To'),play:v('Play'),place:v('Place'),persons:[...document.querySelectorAll('input[name="'+p+'Person"]:checked')].map(x=>x.value),zero:document.getElementById(p+'Zero').checked};
+  if((f.from&&!validIso(f.from))||(f.to&&!validIso(f.to))||(f.from&&f.to&&f.from>f.to)){toast('Başlangıç ve bitiş tarihlerini kontrol edin');return null;}return f;}
+function reportFilterCaption(f){const persons=(f.persons||[]).map(k=>{const s=(S.staff||[]).find(x=>nk(x.s)===k);return s?(s.full||s.s):k;});return 'Sayım: '+reportMode(f)+' · '+({all:'Tüm günler',weekday:'Yalnız hafta içi',weekend:'Yalnız hafta sonu'}[f.dayType]||'Tüm günler')+(f.from?' · Başlangıç: '+f.from.split('-').reverse().join('.'):'')+(f.to?' · Bitiş: '+f.to.split('-').reverse().join('.'):'')+(f.play?' · Oyun: '+f.play:'')+(f.place?' · Yer: '+f.place:'')+' · Personel: '+(persons.length?persons.join(', '):'Tümü')+' · '+(f.zero===false?'Görevi olmayanlar gizli':'Görevi olmayanlar dahil');}
+function reportStats(from,to,f={}){f=Object.assign({mode:'day',dayType:'all',zero:true},f);const per=new Map();
+  const make=(k,st)=>({key:k,name:st?(st.full||st.s):k,short:st?st.s:k,st,n:0,taskN:0,days:new Set(),weeks:new Set(),weDays:new Set(),weWeeks:new Set(),weTask:0,we:0,lv:0,rp:0,list:[]});
+  (S.staff||[]).forEach(st=>{const k=nk(st.s);if(reportPersonOK(k,f)&&!st.off)per.set(k,make(k,st));});
+  const E=reportEntries().filter(e=>e.d>=from&&e.d<=to&&reportEntryOK(e,f));
+  E.forEach(e=>e.people.filter(k=>reportPersonOK(k,f)).forEach(k=>{let o=per.get(k);if(!o){const st=(S.staff||[]).find(s=>nk(s.s)===k);o=make(k,st);per.set(k,o);}o.taskN++;o.days.add(e.d);o.weeks.add(e.wk);const we=fromIso(e.d).getDay()%6===0;if(we){o.weDays.add(e.d);o.weWeeks.add(e.wk);o.weTask++;}o.list.push(e);}));
+  per.forEach(o=>{const lv=new Set(),rp=new Set();if(o.st)(o.st.absences||[]).forEach(a=>{const start=[from,f.from||from,a.start].sort().pop(),end=[to,f.to||to,a.end].sort()[0];if(!validIso(start)||!validIso(end))return;for(let d=fromIso(start);iso(d)<=end;d=addDays(d,1)){const k=iso(d);if(reportDateOK(k,f))(a.type==='rapor'?rp:lv).add(k);}});o.lv=lv.size;o.rp=rp.size;o.n=f.mode==='task'?o.taskN:f.mode==='week'?o.weeks.size:o.days.size;o.we=f.mode==='task'?o.weTask:f.mode==='week'?o.weWeeks.size:o.weDays.size;o.list.sort((a,b)=>(a.d+a.time).localeCompare(b.d+b.time));});
+  const rows=[...per.values()].filter(o=>f.zero!==false||o.n>0).sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name,'tr'));
+  return {rows,total:rows.reduce((a,o)=>a+o.n,0),days:rows.reduce((a,o)=>a+o.days.size,0),weeks:new Set(rows.flatMap(o=>[...o.weeks])).size};}
+function monthStats(m,f={}){return reportStats(m+'-01',m+'-'+String(new Date(+m.slice(0,4),+m.slice(5),0).getDate()).padStart(2,'0'),f);}
+function yearStats(y,f={}){const R=reportStats(y+'-01-01',y+'-12-31',f);const mon=Array.from({length:12},()=>({n:0,days:0}));R.rows.forEach(o=>{o.mon=Array(12).fill(0);const seen=new Set();o.list.forEach(e=>{const key=f.mode==='task'?null:f.mode==='week'?e.wk:e.d;if(key&&seen.has(key))return;if(key)seen.add(key);o.mon[+e.d.slice(5,7)-1]++;});o.mon.forEach((n,i)=>{mon[i].n+=n;});o.days.forEach(d=>mon[+d.slice(5,7)-1].days++);o.days=o.days.size;});R.mon=mon;return R;}
+function printMonthReport(m,detail,ddate,prep,appr,f={mode:'day',dayType:'all',zero:true}){const R=monthStats(m,f),H=S.header||{},y=+m.slice(0,4),mo=+m.slice(5)-1;
   const AYU=['OCAK','ŞUBAT','MART','NİSAN','MAYIS','HAZİRAN','TEMMUZ','AĞUSTOS','EYLÜL','EKİM','KASIM','ARALIK'];
   const kurum=String(H.kurum||'T.C.\nKÜLTÜR ve TURİZM BAKANLIĞI\nDEVLET TİYATROLARI GENEL MÜDÜRLÜĞÜ').replace('TURİZİM','TURİZM').split('\n').map(x=>x.trim()).filter(Boolean);
   const dd=ddate?ddate.split('-').reverse().join('/'):'';const fd=d=>d.split('-').reverse().join('.');
@@ -2972,37 +2996,30 @@ function printMonthReport(m,detail,ddate,prep,appr){const R=monthStats(m),H=S.he
   '.signs{display:flex;justify-content:space-between;margin-top:14mm;break-inside:avoid}.sg{width:62mm;text-align:center;line-height:1.4}.sl{height:14mm}'+
   '.pb{break-before:page}</style></head><body>'+head+
   '<h1>'+esc((S.unit||UNIT.name||'').toLocaleUpperCase('tr'))+' BİRİMİ AYLIK GÖREV RAPORU</h1><h2>'+AYU[mo]+' '+y+'</h2>'+
-  '<table><thead><tr><th style="width:9mm">S.No</th><th>Adı Soyadı</th><th style="width:20mm">Görev Sayısı</th><th style="width:20mm">Görevli Gün</th><th style="width:20mm">Hafta Sonu Görev</th><th style="width:15mm">İzinli Gün</th><th style="width:15mm">Raporlu Gün</th><th style="width:30mm">Dağılım</th></tr></thead><tbody>'+
+  '<p style="font-size:9pt;line-height:1.4">'+esc(reportFilterCaption(f))+'</p><table><thead><tr><th style="width:9mm">S.No</th><th>Adı Soyadı</th><th style="width:20mm">'+esc(reportMode(f))+'</th><th style="width:20mm">Görevli Gün</th><th style="width:20mm">Hafta Sonu<br>'+esc(reportMode(f))+'</th><th style="width:15mm">İzinli Gün</th><th style="width:15mm">Raporlu Gün</th><th style="width:30mm">Dağılım</th></tr></thead><tbody>'+
   R.rows.map((o,i)=>'<tr><td class="n">'+(i+1)+'</td><td>'+esc(o.name)+(o.st?'':' <i style="font-size:8pt">(listede yok)</i>')+'</td><td class="n"><b>'+o.n+'</b></td><td class="n">'+o.days.size+'</td><td class="n">'+o.we+'</td><td class="n">'+(o.lv||'-')+'</td><td class="n">'+(o.rp||'-')+'</td><td><span class="bar" style="width:'+Math.round(26*o.n/mx)+'mm"></span></td></tr>').join('')+
   '</tbody><tfoot><tr><td></td><td>TOPLAM</td><td class="n">'+tot+'</td><td class="n">'+R.days+'</td><td class="n">'+R.rows.reduce((a,o)=>a+o.we,0)+'</td><td class="n">'+R.rows.reduce((a,o)=>a+o.lv,0)+'</td><td class="n">'+R.rows.reduce((a,o)=>a+o.rp,0)+'</td><td></td></tr></tfoot></table>'+
-  '<p style="font-size:9pt;margin:2mm 0 0">Görev sayısı: kişinin haftalık çalışma programlarında görevli olarak yazıldığı iş kalemi sayısıdır. Hafta sonu: Cumartesi ve Pazar günleri.</p>'+
+  '<p style="font-size:9pt;margin:2mm 0 0">'+esc(reportRule(f))+' Hafta sonu: Cumartesi ve Pazar. Toplamlar kişi bazlı değerlerin toplamıdır; aynı gün farklı kişiler için ayrı sayılır. Oyun ve yer filtreleri izin/rapor günlerini değiştirmez.</p>'+
   '<div class="signs">'+sign('HAZIRLAYAN',prep)+sign('ONAYLAYAN',appr)+'</div>';
   if(detail){h+='<div class="pb"></div>'+head+'<h1>KİŞİ BAZINDA GÖREV DÖKÜMÜ</h1><h2>'+AYU[mo]+' '+y+'</h2>';
-    R.rows.filter(o=>o.n).forEach(o=>{h+='<table class="small" style="margin-bottom:4mm"><thead><tr><td class="nm" colspan="4">'+esc(o.name)+' — '+o.n+' görev / '+o.days.size+' gün</td></tr><tr><th style="width:30mm">Tarih</th><th style="width:20mm">Saat</th><th style="width:18mm">Yer</th><th>Yapılan İş</th></tr></thead><tbody>'+
+    R.rows.filter(o=>o.n).forEach(o=>{h+='<table class="small" style="margin-bottom:4mm"><thead><tr><td class="nm" colspan="4">'+esc(o.name)+' — '+o.n+' '+esc(reportMode(f).toLocaleLowerCase('tr'))+' / '+o.taskN+' görev satırı / '+o.days.size+' gün</td></tr><tr><th style="width:30mm">Tarih</th><th style="width:20mm">Saat</th><th style="width:18mm">Yer</th><th>Yapılan İş</th></tr></thead><tbody>'+
       o.list.map(x=>'<tr><td class="n" style="white-space:nowrap">'+fd(x.d)+' '+gun(x.d)+'</td><td class="n">'+esc(x.time).replace(/\n/g,'<br>')+'</td><td class="n">'+esc(x.place)+'</td><td>'+esc(x.task)+'</td></tr>').join('')+'</tbody></table>';});}
   h+='<script>window.onload=function(){setTimeout(function(){window.print();},300)}<\/script></body></html>';
   const w=window.open('','_blank');if(w){w.document.open();w.document.write(h);w.document.close();return;}
-  const f=document.createElement('iframe');f.style.cssText='position:fixed;width:0;height:0;border:0';document.body.appendChild(f);f.contentDocument.open();f.contentDocument.write(h);f.contentDocument.close();setTimeout(()=>f.remove(),60000);}
+  const frame=document.createElement('iframe');frame.style.cssText='position:fixed;width:0;height:0;border:0';document.body.appendChild(frame);frame.contentDocument.open();frame.contentDocument.write(h);frame.contentDocument.close();setTimeout(()=>frame.remove(),60000);}
 setTimeout(()=>{const b=document.getElementById('monthRepB');if(b&&!b._w){b._w=1;b.onclick=e=>{e.stopPropagation();monthReportDlg();};}},0);
 /* ---------- yıllık görev raporu (masaüstü + mobil) ---------- */
 function yearReportDlg(){const cy=(S.cur||iso(new Date())).slice(0,4);
   wideDlg();ask('Yıllık görev raporu — '+(S.unit||UNIT.name),
   '<div class="hd-grid"><label>Rapor yılı<input type="number" id="yrY" min="2020" max="2100" value="'+cy+'"></label>'+
-  '<label>Düzenleme tarihi<input type="date" id="yrD" value="'+iso(new Date())+'"></label>'+
+  reportFiltersHTML('yr')+'<label>Düzenleme tarihi<input type="date" id="yrD" value="'+iso(new Date())+'"></label>'+
   '<label>Hazırlayan (ad soyad / unvan)<textarea id="yrP" rows="2">'+esc(localStorage.getItem('mrP')||'')+'</textarea></label>'+
   '<label>Onaylayan (ad soyad / unvan)<textarea id="yrO" rows="2">'+esc(localStorage.getItem('mrO')||'')+'</textarea></label></div>'+
-  '<p class="hint" style="display:block;margin:10px 0 0">Kayıtlı tüm haftalar taranır; seçilen yılın her ayı için kişi bazında görev sayısı, görevli gün, hafta sonu görevi, izin ve rapor günleri tek tabloda (A4 yatay) hazırlanır. Açılan pencerede “PDF olarak kaydet” seçin.</p>',
+  '<p class="hint" style="display:block;margin:10px 0 0">Seçilen yıl ve filtrelere göre kişi bazlı rapor A4 yatay hazırlanır. Gün bazlı sayımda aynı gün birden fazla görev 1 gün sayılır. Hafta bazlı yıllık sayımda aynı hafta yalnız bir kez sayılır. Oyun filtresi tırnak içindeki oyun adlarını kullanır. Açılan pencerede “PDF olarak kaydet” seçin.</p>',
   ()=>{const y=document.getElementById('yrY').value;if(!/^\d{4}$/.test(y)){toast('Yıl seçin');return false;}
     localStorage.setItem('mrP',document.getElementById('yrP').value);localStorage.setItem('mrO',document.getElementById('yrO').value);
-    printYearReport(y,document.getElementById('yrD').value,document.getElementById('yrP').value,document.getElementById('yrO').value);});}
-function yearStats(y){const per=new Map(),mon=[];let weeks=0;
-  Object.keys(S.weeks).forEach(k=>{const a=fromIso(k);if(a.getFullYear()==y||addDays(a,6).getFullYear()==y)weeks++;});
-  for(let m=0;m<12;m++){const R=monthStats(y+'-'+String(m+1).padStart(2,'0'));mon.push({n:R.total,days:R.days});
-    R.rows.forEach(o=>{const k=nk(o.name);let t=per.get(k);if(!t){t={name:o.name,st:o.st,mon:Array(12).fill(0),n:0,days:0,we:0,lv:0,rp:0};per.set(k,t);}
-      t.mon[m]=o.n;t.n+=o.n;t.days+=o.days.size;t.we+=o.we;t.lv+=o.lv||0;t.rp+=o.rp||0;});}
-  const rows=[...per.values()].sort((a,b)=>b.n-a.n||a.name.localeCompare(b.name,'tr'));
-  return {rows,mon,weeks,total:mon.reduce((a,x)=>a+x.n,0),days:mon.reduce((a,x)=>a+x.days,0)};}
-function printYearReport(y,ddate,prep,appr){const R=yearStats(y),H=S.header||{};
+    const filters=readReportFilters('yr');if(!filters)return false;commitEdit();if(typeof saveFlush==='function')saveFlush();printYearReport(y,document.getElementById('yrD').value,document.getElementById('yrP').value,document.getElementById('yrO').value,filters);});document.querySelector('#dlgF .gold').textContent='Yazdır / PDF';}
+function printYearReport(y,ddate,prep,appr,f={mode:'day',dayType:'all',zero:true}){const R=yearStats(y,f),H=S.header||{};
   const AY=['OCA','ŞUB','MAR','NİS','MAY','HAZ','TEM','AĞU','EYL','EKİ','KAS','ARA'];
   const kurum=String(H.kurum||'T.C.\nKÜLTÜR ve TURİZM BAKANLIĞI\nDEVLET TİYATROLARI GENEL MÜDÜRLÜĞÜ').replace('TURİZİM','TURİZM').split('\n').map(x=>x.trim()).filter(Boolean);
   const dd=ddate?ddate.split('-').reverse().join('/'):'';
@@ -3019,15 +3036,15 @@ function printYearReport(y,ddate,prep,appr){const R=yearStats(y),H=S.header||{};
   'table{width:100%;border-collapse:collapse}th,td{border:.25mm solid #111;padding:1mm 1mm;font-size:8.5pt;vertical-align:middle}th{background:#e6e6e6;font-size:8pt}td.n{text-align:center}tr{break-inside:avoid}thead{display:table-header-group}tfoot td{font-weight:700;background:#f2f2f2}'+
   '.signs{display:flex;justify-content:space-between;margin-top:8mm;break-inside:avoid}.sg{width:70mm;text-align:center;line-height:1.4}.sl{height:12mm}</style></head><body>'+head+
   '<h1>'+esc((S.unit||UNIT.name||'').toLocaleUpperCase('tr'))+' BİRİMİ YILLIK GÖREV RAPORU</h1><h2>'+y+' YILI</h2>'+
-  '<div class="sm"><div><b>'+R.total+'</b>Toplam görev</div><div><b>'+R.weeks+'</b>Programlı hafta</div><div><b>'+R.rows.filter(o=>o.n).length+'</b>Görev alan personel</div><div><b>'+(R.total?AY[best]:'-')+'</b>En yoğun ay'+(R.total?' ('+R.mon[best].n+')':'')+'</div></div>'+
-  '<table><thead><tr><th style="width:8mm">S.No</th><th>Adı Soyadı</th>'+AY.map(a=>'<th style="width:9.5mm">'+a+'</th>').join('')+'<th style="width:14mm">TOPLAM GÖREV</th><th style="width:13mm">GÖREVLİ GÜN</th><th style="width:13mm">HAFTA SONU</th><th style="width:11mm">İZİN</th><th style="width:11mm">RAPOR</th></tr></thead><tbody>'+
+  '<p style="font-size:9pt;line-height:1.4">'+esc(reportFilterCaption(f))+'</p><div class="sm"><div><b>'+R.total+'</b>Toplam '+esc(reportMode(f).toLocaleLowerCase('tr'))+'</div><div><b>'+R.weeks+'</b>Görevli hafta</div><div><b>'+R.rows.filter(o=>o.n).length+'</b>Görev alan personel</div><div><b>'+(R.total?AY[best]:'-')+'</b>En yoğun ay'+(R.total?' ('+R.mon[best].n+')':'')+'</div></div>'+
+  '<table><thead><tr><th style="width:8mm">S.No</th><th>Adı Soyadı</th>'+AY.map(a=>'<th style="width:9.5mm">'+a+'</th>').join('')+'<th style="width:14mm">TOPLAM<br>'+esc(reportMode(f).toLocaleUpperCase('tr'))+'</th><th style="width:13mm">GÖREVLİ GÜN</th><th style="width:13mm">HAFTA SONU</th><th style="width:11mm">İZİN</th><th style="width:11mm">RAPOR</th></tr></thead><tbody>'+
   R.rows.map((o,i)=>'<tr><td class="n">'+(i+1)+'</td><td>'+esc(o.name)+(o.st?'':' <i style="font-size:7pt">(listede yok)</i>')+'</td>'+o.mon.map(v=>'<td class="n">'+(v||'-')+'</td>').join('')+'<td class="n"><b>'+o.n+'</b></td><td class="n">'+o.days+'</td><td class="n">'+o.we+'</td><td class="n">'+(o.lv||'-')+'</td><td class="n">'+(o.rp||'-')+'</td></tr>').join('')+
   '</tbody><tfoot><tr><td></td><td>TOPLAM</td>'+R.mon.map(x=>'<td class="n">'+(x.n||'-')+'</td>').join('')+'<td class="n">'+R.total+'</td><td class="n">'+R.days+'</td><td class="n">'+sum('we')+'</td><td class="n">'+sum('lv')+'</td><td class="n">'+sum('rp')+'</td></tr></tfoot></table>'+
-  '<p style="font-size:8.5pt;margin:2mm 0 0">Görev sayısı: kişinin haftalık çalışma programlarında görevli yazıldığı iş kalemi sayısıdır. Görevli gün ve toplam satırındaki gün sayısı ay bazında toplanmıştır. Hafta sonu: Cumartesi ve Pazar. İzin / rapor: personel kartındaki kayıtlara göre gün sayısı.'+(top?' En çok görev alanlar: '+top+'.':'')+'</p>'+
+  '<p style="font-size:8.5pt;margin:2mm 0 0">'+esc(reportRule(f))+' Toplamlar kişi bazlı değerlerin toplamıdır. Hafta sonu: Cumartesi ve Pazar. İzin / rapor: seçilen tarih ve gün türündeki personel kayıtları; oyun ve yer filtresinden bağımsızdır.'+(top?' En çok görev alanlar: '+top+'.':'')+'</p>'+
   '<div class="signs">'+sign('HAZIRLAYAN',prep)+sign('ONAYLAYAN',appr)+'</div>'+
   '<script>window.onload=function(){setTimeout(function(){window.print();},300)}<\/script></body></html>';
   const w=window.open('','_blank');if(w){w.document.open();w.document.write(h);w.document.close();return;}
-  const f=document.createElement('iframe');f.style.cssText='position:fixed;width:0;height:0;border:0';document.body.appendChild(f);f.contentDocument.open();f.contentDocument.write(h);f.contentDocument.close();setTimeout(()=>f.remove(),60000);}
+  const frame=document.createElement('iframe');frame.style.cssText='position:fixed;width:0;height:0;border:0';document.body.appendChild(frame);frame.contentDocument.open();frame.contentDocument.write(h);frame.contentDocument.close();setTimeout(()=>frame.remove(),60000);}
 setTimeout(()=>{const b=document.getElementById('yearRepB');if(b&&!b._w){b._w=1;b.onclick=e=>{e.stopPropagation();yearReportDlg();};}},0);
 /* ---------- oyun bazında görev yerleri (Dekor Aksesuar + Işık) ---------- */
 function placeData(from,to){const keep=S.cur,plays=new Map();
