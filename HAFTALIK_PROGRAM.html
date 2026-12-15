@@ -3401,7 +3401,7 @@ function staffResponsiblePlays(st){
  return [...new Set((M.crew||[]).filter(c=>sameStaff(st,c.person)).map(c=>c.play).filter(Boolean))];
 }
 function staffProfileFields(st,prefix){
- return '<div class="staff-profile-fields"><label>Unvan<input type="text" id="'+prefix+'Title" value="'+esc(st&&st.title||'')+'" placeholder="Örn. Dekor Sorumlusu"></label><label>Sorumlu olduğu oyunlar<textarea id="'+prefix+'Plays" rows="5" placeholder="Her satıra bir oyun adı yazın">'+esc(staffResponsiblePlays(st).join('\n'))+'</textarea><small>Birden fazla oyun ekleyebilirsiniz. Oyun adları aylık programdaki adlarla aynı olmalıdır.</small></label></div>';
+ return '<div class="staff-profile-fields"><label>Unvan<input type="text" id="'+prefix+'Title" value="'+esc(st&&st.title||'')+'" placeholder="Örn. Dekor Sorumlusu"></label><div class="responsibility-editor" data-prefix="'+prefix+'"><div class="responsibility-heading"><span>Sorumlu olduğu oyunlar</span><span class="play-count"></span></div><textarea id="'+prefix+'Plays" hidden>'+esc(staffResponsiblePlays(st).join('\n'))+'</textarea><div class="responsibility-tags" aria-label="Sorumlu olduğu oyunlar"></div><div class="play-add-row"><input type="text" class="play-add-input" aria-label="Oyun adı" placeholder="Oyun adı yazın…" list="responsibility-options"><button type="button" class="play-add-button">+ Ekle</button></div><small>Oyun adını yazıp Enter veya Ekle’ye basın. Kaldırmak için etiketteki × düğmesini kullanın.</small></div></div>';
 }
 function saveStaffProfile(st,prefix){
  st.title=document.getElementById(prefix+'Title').value.trim();
@@ -3429,6 +3429,106 @@ document.addEventListener('input',e=>{if(e.target.matches('[data-smart-search]')
 document.addEventListener('click',e=>{const clear=e.target.closest('[data-smart-clear]');if(clear){const input=document.getElementById('smartSearch-'+clear.dataset.smartClear);input.value='';showSmartResults(input);input.focus();}if(e.target.closest('#printStaffB,[data-print-staff]'))printStaffList();});
 const finalRefresh=refresh;refresh=function(){finalRefresh.apply(this,arguments);document.querySelectorAll('[data-smart-search]').forEach(input=>{if(input.value)showSmartResults(input);});};
 decorateStaffProfiles();
+</script>
+
+<style id="personnel-polished-ui">
+:root{--ui-surface:#fff;--ui-soft:#f0f6f6;--ui-line:#d6e3e4;--ui-ink:#183e47;--ui-shadow:0 16px 48px #14394226;--status-leave:#b42332;--status-leave-bg:#ffe1e5;--status-report:#6b35ab;--status-report-bg:#eee2ff;--status-passive:#59636c;--status-passive-bg:#e9edf0}
+@media screen{
+#desktopSmartSearch{position:relative;display:flex;align-items:center;flex:0 1 260px;margin:0 0 0 auto;padding:0;border:0;background:transparent;min-width:150px;border-radius:0}
+#desktopSmartSearch>.smart-label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+#desktopSmartSearch .smart-input{width:100%;gap:0;height:32px;border:1px solid var(--ui-line);border-radius:8px;background:var(--ui-surface);overflow:hidden}
+#desktopSmartSearch .smart-input:focus-within{border-color:var(--primary);box-shadow:0 0 0 3px #0e4a5717}
+#desktopSmartSearch input{padding:5px 9px;font:600 12px Manrope,sans-serif;border:0;background:transparent;border-radius:0;outline:none}
+#desktopSmartSearch .smart-input button{border:0;border-radius:0;background:transparent;padding:0 9px;color:var(--muted)}
+#desktopSmartSearch .smart-results{position:absolute;right:0;top:calc(100% + 10px);width:min(540px,calc(100vw - 28px));max-height:55vh;margin:0;padding:12px;border:1px solid var(--ui-line);border-top:3px solid var(--primary);background:var(--ui-surface);border-radius:12px;box-shadow:var(--ui-shadow);z-index:100}
+#xbar .menu-spacer{display:none}.smart-result{border-color:var(--ui-line);background:var(--ui-soft)}
+aside#drawer[data-tab="staff"]{border-color:var(--ui-line)!important;border-top:4px solid var(--primary)!important;border-radius:16px!important;box-shadow:var(--ui-shadow)!important;padding:0 16px 16px!important;background:var(--ui-surface)!important}
+#drawer[data-tab="staff"] .float-title{padding:14px 0 12px;border-bottom:1px solid var(--ui-line);margin-bottom:12px;font:800 18px Manrope,sans-serif}
+#drawer .pp-top{margin-bottom:10px}#drawer .pp-search{height:40px;border-color:var(--ui-line);background:var(--ui-soft)}
+#drawer .pp-tip{line-height:1.5;color:var(--ui-ink)}#drawer .pp-actions{margin-bottom:12px}
+#drawer #staff{gap:9px;padding:3px;grid-template-columns:repeat(2,minmax(0,1fr))}
+#drawer #staff .pc{min-height:72px;display:grid;grid-template-columns:32px minmax(0,1fr) auto;gap:8px;padding:10px;border:1px solid var(--ui-line);border-radius:12px;background:var(--ui-surface);box-shadow:0 2px 6px #14394208;transition:background .15s,box-shadow .15s}
+#drawer #staff .pc:hover{background:var(--ui-soft);border-color:var(--primary);box-shadow:0 4px 12px #14394215}
+#drawer #staff .pc-av{display:grid;width:32px;height:32px;border-radius:10px;background:var(--ui-soft);color:var(--primary)}
+#drawer #staff .pc-tx b{font-size:12.5px;line-height:1.4;overflow-wrap:normal;word-break:normal}
+#drawer #staff .pc-tx small{display:block;opacity:1;font-size:10px;line-height:1.4;color:var(--muted)}
+#drawer #staff .pc-tx .profile-note{display:none}
+#drawer #staff .pc-n{position:absolute;top:4px;left:4px;min-width:15px;height:15px;font-size:9px;line-height:15px;margin:0;padding:0 4px}
+#drawer #staff .profile-edit{margin:0;padding:0;width:27px;height:30px;border:1px solid var(--ui-line);border-radius:7px;background:var(--ui-surface);color:var(--primary)}
+#drawer #staff .pc.in{background:var(--primary);border-color:var(--primary);color:var(--ui-surface)}
+#drawer #staff .pc.in:hover{background:#0b3b46}#drawer #staff .pc.in small{color:#d5edf1}
+#drawer #staff .pc.in .pc-av{background:#ffffff26;color:var(--ui-surface)}
+#drawer #staff .pc.leave,#drawer #staff .pc.leave:hover{background:var(--status-leave-bg);border:1.5px solid var(--status-leave);color:var(--status-leave);box-shadow:inset 4px 0 0 var(--status-leave)}
+#drawer #staff .pc.report,#drawer #staff .pc.report:hover{background:var(--status-report-bg);border-color:var(--status-report);color:var(--status-report);box-shadow:inset 4px 0 0 var(--status-report)}
+#drawer #staff .pc.off,#drawer #staff .pc.off:hover{opacity:1;background:var(--status-passive-bg);border-color:var(--status-passive);color:var(--status-passive);box-shadow:inset 4px 0 0 var(--status-passive)}
+#drawer #staff .pc.leave .pc-av{background:var(--status-leave);color:var(--ui-surface)}#drawer #staff .pc.report .pc-av{background:var(--status-report)}
+#drawer #staff .pc.leave small{color:inherit}#drawer #staff .pc.off b{text-decoration:none}
+#drawer #staff .status-badge{display:inline-flex!important;align-self:flex-start;padding:2px 6px;margin-top:4px;border-radius:5px;font:800 10px Manrope,sans-serif!important;background:var(--status-leave);color:var(--ui-surface)!important}
+#drawer #staff .report .status-badge{background:var(--status-report)}#drawer #staff .off .status-badge{background:var(--status-passive)}
+#drawer .pp-legend{padding:12px 0;border-top:1px solid var(--ui-line);margin-top:14px!important;color:var(--ui-ink);line-height:1.5}
+#drawer .pp-legend .lg.leave{background:var(--status-leave);border-color:var(--status-leave)}#drawer .pp-legend .lg.report{background:var(--status-report);border-color:var(--status-report)}
+#drawer .pp-more{border-color:var(--ui-line)}
+#dlg:has(.staff-profile-fields){border-color:var(--ui-line);border-top:4px solid var(--primary);border-radius:16px;box-shadow:var(--ui-shadow);padding:22px;max-height:calc(100dvh - 40px);overflow:auto}
+#dlg:has(.staff-profile-fields) #dlgT{font:800 21px Manrope,sans-serif;margin:0 0 18px}
+#dlg:has(.staff-profile-fields) #dlgB>p{font-size:13px;color:var(--ui-ink);font-weight:700;margin:12px 0}
+#dlg:has(.staff-profile-fields) input[type=text]{padding:10px 12px;margin-top:5px;border-color:var(--ui-line);border-radius:9px;font:500 14px Manrope,sans-serif}
+.staff-profile-fields label{font-size:13px;font-weight:700;color:var(--ui-ink)}
+.responsibility-editor{margin:18px 0;padding:14px;background:var(--ui-soft);border:1px solid var(--ui-line);border-radius:12px}
+.responsibility-heading{display:flex;justify-content:space-between;align-items:center;gap:10px;font:800 13px Manrope,sans-serif;color:var(--primary);margin-bottom:12px}
+.play-count{background:var(--ui-surface);border:1px solid var(--ui-line);padding:3px 8px;border-radius:20px;font-size:11px;white-space:nowrap}
+.responsibility-tags{display:flex;flex-wrap:wrap;gap:7px;max-height:220px;overflow:auto;padding:2px}
+.play-tag{display:inline-flex;align-items:center;gap:7px;max-width:100%;padding:7px 8px 7px 11px;background:var(--ui-surface);border:1px solid var(--ui-line);border-radius:8px;color:var(--primary);font:700 12px/1.5 Manrope,sans-serif;box-shadow:0 1px 3px #14394208}
+.play-tag span{min-width:0;overflow-wrap:anywhere}.play-tag button{flex:none;border:0;background:var(--ui-soft);color:var(--primary);width:24px;height:24px;border-radius:5px;cursor:pointer;font-size:16px}
+.play-tag button:hover{background:var(--status-leave-bg);color:var(--status-leave)}.play-add-row{display:flex;gap:8px;margin-top:12px}
+.play-add-row input{min-width:0;flex:1;margin:0!important;background:var(--ui-surface)}.play-add-button{flex:none;background:var(--primary);color:var(--ui-surface);border:0;border-radius:8px;padding:8px 13px;font:700 12px Manrope,sans-serif;cursor:pointer}
+.staff-profile-fields small{font-size:11px;line-height:1.5;color:var(--muted);margin-top:9px}.responsibility-empty{font-size:12px;color:var(--muted);padding:8px 0}
+#weeklyTip{max-width:min(420px,calc(100vw - 24px));padding:0;border:1px solid var(--ui-line);border-top:4px solid var(--primary);border-radius:12px;box-shadow:0 10px 40px #12394338;background:var(--ui-surface);font:12px/1.6 Manrope,sans-serif;pointer-events:auto}
+.tip-heading{padding:12px 14px;background:var(--ui-soft);border-bottom:1px solid var(--ui-line);font-weight:800;font-size:14px;color:var(--primary)}
+.tip-content{padding:12px 14px}.tip-content p{margin:5px 0!important}.tip-label{display:block;font-size:10px;font-weight:800;letter-spacing:.6px;color:var(--muted);margin:8px 0 3px}
+.tip-status{display:inline-block;padding:3px 8px;border-radius:5px;font-weight:800;margin:5px 0;background:var(--ui-soft);color:var(--primary)}
+.tip-status.leave{background:var(--status-leave);color:var(--ui-surface)}.tip-status.report{background:var(--status-report);color:var(--ui-surface)}
+.tip-content ul{padding-left:18px;margin:4px 0}.tip-content hr{margin:10px 0;border-color:var(--ui-line)}
+.leave-entry{padding:12px;border:1px solid var(--status-leave);border-left:5px solid var(--status-leave);border-radius:10px;background:var(--status-leave-bg);color:var(--status-leave)}
+.leave-entry.report{border-color:var(--status-report);background:var(--status-report-bg);color:var(--status-report)}.leave-entry small{color:inherit}
+td.c.leave{background:var(--status-leave-bg);color:var(--status-leave);box-shadow:inset 4px 0 0 var(--status-leave)}
+@media(max-width:760px){#desktopSmartSearch{flex-basis:200px}#drawer #staff .pc{grid-template-columns:minmax(0,1fr) auto}#drawer #staff .pc-av{display:none}#drawer #staff .pc-n{position:static;grid-row:2}#drawer #staff .profile-edit{grid-column:2;grid-row:1}}
+}
+</style>
+<script id="personnel-polished-behavior">
+(function(){
+const search=document.getElementById('desktopSmartSearch'),bar=document.getElementById('xbar');
+bar.insertBefore(search,bar.querySelector('.iconpair'));
+const searchInput=document.getElementById('smartSearch-desktop');searchInput.placeholder='⌕ Personel ara · tüm haftalar';
+searchInput.setAttribute('aria-controls','smartResults-desktop');
+document.addEventListener('click',e=>{if(!search.contains(e.target))document.getElementById('smartResults-desktop').hidden=true;});
+searchInput.addEventListener('focus',()=>{if(searchInput.value)showSmartResults(searchInput);});
+searchInput.addEventListener('keydown',e=>{if(e.key==='Escape')document.getElementById('smartResults-desktop').hidden=true;});
+function drawTags(editor){
+ const value=editor.querySelector('textarea'),tags=value.value.split('\n').map(x=>x.trim()).filter(Boolean);
+ editor.querySelector('.play-count').textContent=tags.length+' oyun';
+ editor.querySelector('.responsibility-tags').innerHTML=tags.map((p,i)=>'<span class="play-tag"><span>'+esc(p)+'</span><button type="button" data-remove-play="'+i+'" aria-label="'+esc(p)+' oyununu kaldır">×</button></span>').join('')||'<span class="responsibility-empty">Henüz oyun eklenmedi.</span>';
+}
+function addTag(editor){const input=editor.querySelector('.play-add-input'),value=editor.querySelector('textarea'),p=input.value.trim();if(!p)return;const tags=value.value.split('\n').map(x=>x.trim()).filter(Boolean);if(!tags.some(x=>nk(x)===nk(p)))tags.push(p);value.value=tags.join('\n');input.value='';drawTags(editor);input.focus();}
+const originalAsk=ask;ask=function(){originalAsk.apply(this,arguments);document.querySelectorAll('.responsibility-editor').forEach(drawTags);};
+const options=document.createElement('datalist');options.id='responsibility-options';options.innerHTML=[...new Set((M.crew||[]).map(c=>c.play).filter(Boolean))].map(p=>'<option value="'+esc(p)+'"></option>').join('');document.body.appendChild(options);
+document.addEventListener('click',e=>{const editor=e.target.closest('.responsibility-editor');if(!editor)return;const remove=e.target.closest('[data-remove-play]');if(remove){const value=editor.querySelector('textarea'),tags=value.value.split('\n').map(x=>x.trim()).filter(Boolean);tags.splice(+remove.dataset.removePlay,1);value.value=tags.join('\n');drawTags(editor);}else if(e.target.closest('.play-add-button'))addTag(editor);});
+document.addEventListener('keydown',e=>{if(e.target.matches('.play-add-input')&&e.key==='Enter'){e.preventDefault();e.stopPropagation();addTag(e.target.closest('.responsibility-editor'));}},true);
+function enhanceStaff(){
+ const it=curItem(),date=it&&it.day>=0?dayIso(it.day):iso(new Date());
+ document.querySelectorAll('#staff [data-st]').forEach(el=>{const st=S.staff[+el.dataset.st];if(!st)return;el.removeAttribute('title');el.querySelectorAll('[title]').forEach(x=>x.removeAttribute('title'));el.querySelectorAll('.status-badge').forEach(x=>x.remove());const status=unavailable(st,date);el.classList.toggle('report',status.startsWith('raporlu'));if(status){const b=document.createElement('small');b.className='status-badge';b.textContent=status.startsWith('raporlu')?'RAPORLU':status==='pasif'?'PASİF':'İZİNLİ';(el.querySelector('.pc-tx')||el).appendChild(b);}});
+ document.querySelectorAll('.leave-entry').forEach(el=>el.classList.toggle('report',/ · Rapor/.test(el.textContent)));
+}
+const originalSide=renderSide;renderSide=function(){originalSide.apply(this,arguments);requestAnimationFrame(()=>{decorateStaffProfiles();enhanceStaff();});};
+const originalLeaves=renderLeaves;renderLeaves=function(){originalLeaves.apply(this,arguments);document.querySelectorAll('.leave-entry').forEach(el=>el.classList.toggle('report',/ · Rapor/.test(el.textContent)));};
+const legend=document.querySelector('#drawer .pp-legend');if(legend){const combined=legend.querySelector('.lg.leave');if(combined)combined.parentElement.innerHTML='<i class="lg leave"></i>İzinli';const report=document.createElement('span');report.innerHTML='<i class="lg report"></i>Raporlu';legend.insertBefore(report,legend.lastElementChild);}
+function positionTip(el){const r=el.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;const right=r.right+12,left=r.left-w-12;tip.style.left=Math.max(12,Math.min(right+w<=innerWidth-12?right:left,innerWidth-w-12))+'px';tip.style.top=Math.max(12,Math.min(r.top,innerHeight-h-12))+'px';}
+function staffTip(el){const st=S.staff[+el.dataset.st];if(!st)return;clearTimeout(tipTimer);const it=curItem(),date=it&&it.day>=0?dayIso(it.day):iso(new Date()),status=unavailable(st,date),plays=staffResponsiblePlays(st),n=el.querySelector('.pc-n');tip.innerHTML='<div class="tip-heading">'+esc(st.full||st.s)+'</div><div class="tip-content"><p>Kısa ad: <b>'+esc(st.s)+'</b></p>'+(st.title?'<p>'+esc(st.title)+'</p>':'')+(status?'<span class="tip-status '+(status.startsWith('raporlu')?'report':'leave')+'">'+(status.startsWith('raporlu')?'RAPORLU':status==='pasif'?'PASİF':'İZİNLİ')+'</span><p>'+esc(status)+'</p>':'<span class="tip-status">Bu tarihte izin / rapor yok</span>')+(n?'<p>Bu haftada <b>'+esc(n.textContent)+' görev</b> kayıtlı.</p>':'')+(plays.length?'<span class="tip-label">SORUMLU OLDUĞU OYUNLAR</span><ul>'+plays.map(p=>'<li>'+esc(p)+'</li>').join('')+'</ul>':'<p>Sorumlu oyun belirtilmemiş.</p>')+'<hr><p>İsme tıklayın: seçili satıra ekle / çıkar.<br>Kaleme tıklayın: personel bilgilerini düzenle.</p></div>';tip.style.display='block';el.setAttribute('aria-describedby','weeklyTip');positionTip(el);}
+const staff=document.getElementById('staff');staff.addEventListener('pointerover',e=>{const el=e.target.closest('[data-st]');if(!el||el.contains(e.relatedTarget))return;clearTimeout(tipTimer);tipTimer=setTimeout(()=>staffTip(el),180);});
+staff.addEventListener('pointerout',e=>{const el=e.target.closest('[data-st]');if(el&&!el.contains(e.relatedTarget)&&!tip.contains(e.relatedTarget)){clearTimeout(tipTimer);tipTimer=setTimeout(hideWeeklyTip,180);el.removeAttribute('aria-describedby');}});
+staff.addEventListener('focusin',e=>{const el=e.target.closest('[data-st]');if(el)staffTip(el);});staff.addEventListener('focusout',hideWeeklyTip);staff.addEventListener('pointerdown',hideWeeklyTip);tip.addEventListener('pointerenter',()=>clearTimeout(tipTimer));tip.addEventListener('pointerleave',hideWeeklyTip);
+const originalCellTip=showWeeklyTip;showWeeklyTip=function(td,event){hideWeeklyTip();originalCellTip(td,event);if(tip.style.display==='block'){const content=tip.innerHTML;tip.innerHTML='<div class="tip-heading">Görevli durum bilgisi</div><div class="tip-content">'+content+'<hr><p>Bilgiler bu satırın görev tarihine göredir.</p></div>';positionTip(td);}};
+enhanceStaff();
+})();
 </script>
 
 </body>
