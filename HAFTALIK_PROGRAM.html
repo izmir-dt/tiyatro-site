@@ -1806,17 +1806,23 @@ function paintWeekNav(){
   const b=$('#wkBtn');if(b)b.textContent=weekLabel(GK||S.cur);
   const t=$('#ghostLbl');if(t&&GK)t.textContent=weekLabel(GK);
   if($('#wkList')&&!$('#wkList').hidden)fillWeekList();}
-function fillWeekList(){const L=$('#wkList');L.innerHTML=Object.keys(S.weeks).sort().map(k=>`<div class="wkrow${!GK&&k===S.cur?' on':''}"><button type="button" class="wkpick" data-k="${k}">${weekLabel(k)}</button><button type="button" class="wkdel" data-del="${k}" title="Bu haftayı sil" aria-label="${weekLabel(k)} haftasını sil">✕</button></div>`).join('');}
+function weekLoads(){const keep=S.cur,n={};try{for(const k of Object.keys(S.weeks)){S.cur=k;try{n[k]=items().filter(i=>String(i.task||'').trim()||String(i.people||'').trim()).length;}catch(e){n[k]=0;}}}finally{S.cur=keep;}
+  const full=Object.values(n).filter(x=>x),avg=full.reduce((a,b)=>a+b,0)/(full.length||1),out={};
+  for(const k in n){const x=n[k],t=!x?['😴','Boş','bos']:x<avg*.75?['😊','Sakin','sakin']:x>avg*1.25?['😫','Yoğun','yogun']:['😐','Normal','normal'];out[k]=`<span class="wkload ${t[2]}" title="${x} iş satırı">${t[0]} ${t[1]}</span>`;}
+  return out;}
+function fillWeekList(){const L=$('#wkList'),LD=weekLoads();L.innerHTML=Object.keys(S.weeks).sort().map(k=>`<div class="wkrow${!GK&&k===S.cur?' on':''}"><button type="button" class="wkpick" data-k="${k}"><span>${weekLabel(k)}</span>${LD[k]}</button><button type="button" class="wkdel" data-del="${k}" title="Bu haftayı sil" aria-label="${weekLabel(k)} haftasını sil">✕</button></div>`).join('');}
 (function(){
   const st=document.createElement('style');st.textContent=`
 #weekSel{display:none!important}
 #wkBtn{border:none;height:30px;min-width:210px;padding:0 26px 0 12px;font:inherit;font-weight:700;color:var(--ink);background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23333' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 9px center;text-align:left;cursor:pointer}
-#wkList{position:fixed;z-index:9000;background:#fff;border:1px solid #c9ccd1;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.16);max-height:min(640px,70vh);overflow-y:auto;min-width:270px;padding:4px}
+#wkList{position:fixed;z-index:9000;background:#fff;border:1px solid #c9ccd1;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.16);max-height:min(640px,70vh);overflow-y:auto;min-width:340px;padding:4px}
 #wkList[hidden]{display:none}
 .wkrow{display:flex;align-items:center;border-radius:6px}
 .wkrow:hover{background:#f1f5f6}
 .wkrow.on{background:#1967d2}.wkrow.on .wkpick{color:#fff}.wkrow.on .wkdel{color:#cfe0fa}
-.wkpick{flex:1;border:0;background:none;text-align:left;padding:7px 10px;font:inherit;font-size:14px;color:#1d2a2e;cursor:pointer}
+.wkload{font-size:11.5px;font-weight:700;padding:2px 8px;border-radius:999px;white-space:nowrap}
+.wkload.bos{background:#eef0f1;color:#6b7478}.wkload.sakin{background:#e3f3e6;color:#1d6b31}.wkload.normal{background:#fdf2cc;color:#7d5c00}.wkload.yogun{background:#fbe3e0;color:#a32b1f}
+.wkpick{display:flex;align-items:center;justify-content:space-between;gap:14px;flex:1;border:0;background:none;text-align:left;padding:7px 10px;font:inherit;font-size:14px;color:#1d2a2e;cursor:pointer}
 .wkdel{border:0;background:none;width:30px;height:30px;margin-right:2px;border-radius:6px;color:#9aa3a7;font-size:13px;cursor:pointer}
 .wkrow .wkdel:hover{background:#c0392b;color:#fff}
 #ghostBox{display:none}
