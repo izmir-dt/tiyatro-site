@@ -3602,9 +3602,6 @@ if(window.ResizeObserver)new ResizeObserver(()=>{const d=document.getElementById
 #ldBar .ld-sort.on{background:var(--primary);color:#fff;border-color:var(--primary)}
 #ldBar .ld-sum{flex:1 1 100%;font:600 10.5px/1.45 Manrope,sans-serif;color:var(--muted)}
 #ldBar .ld-sum b{color:var(--ink,#222)}
-#ldBar .ld-sug{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:5px;font:700 10.5px Manrope,sans-serif;color:#17603a}
-#ldBar .ld-sug button{border:1px solid #9fd3ae;background:#e6f5ea;color:#17603a;border-radius:999px;padding:2px 8px;font:700 10.5px Manrope,sans-serif;cursor:pointer}
-#ldBar .ld-sug button:hover{background:#d3eddb}
 #drawer #staff .pc-n.ld-low{background:#dcf1e1;color:#17603a}
 #drawer #staff .pc-n.ld-high{background:#fde1c4;color:#9a4300}
 #drawer #staff .pc.in .pc-n.ld-low{background:#b7e8c5;color:#0d4a2a}
@@ -3639,15 +3636,17 @@ function ensureBar(){
   let bar=document.getElementById('ldBar');if(bar)return bar;
   const list=document.getElementById('staff');if(!list)return null;
   bar=document.createElement('div');bar.id='ldBar';
-  bar.innerHTML='<div class="ld-seg" role="group" aria-label="Görev yükü dönemi">'+Object.keys(PL).map(k=>'<button type="button" data-ldp="'+k+'">'+PL[k]+'</button>').join('')+'</div><button type="button" class="ld-sort" id="ldSort" title="Az görev alanlar üstte">⚖ Az yüklüden başla</button><div class="ld-sum" id="ldSum"></div><div class="ld-sug" id="ldSug" hidden></div>';
+  bar.innerHTML='<div class="ld-seg" role="group" aria-label="Görev yükü dönemi">'+Object.keys(PL).map(k=>'<button type="button" data-ldp="'+k+'">'+PL[k]+'</button>').join('')+'</div><button type="button" class="ld-sort" id="ldSort" title="Az görev alanlar üstte">⚖ Az yüklüden başla</button><div class="ld-sum" id="ldSum"></div>';
   list.parentNode.insertBefore(bar,list);
   bar.addEventListener('click',e=>{
     const b=e.target.closest('[data-ldp]');if(b){period=b.dataset.ldp;apply();return;}
     if(e.target.closest('#ldSort')){sortOn=!sortOn;apply();return;}
-    const g=e.target.closest('[data-ldadd]');if(g){const el=document.querySelector('#staff [data-st="'+g.dataset.ldadd+'"]');if(el)el.click();}
   });
   return bar;
 }
+function shortOf(s){const parts=String(s.full||s.s).trim().split(/\s+/),first=parts[0];if(parts.length<2)return first;
+  const dup=(S.staff||[]).some(o=>o!==s&&String(o.full||o.s).trim().split(/\s+/)[0]===first);
+  return dup?first+' '+parts[parts.length-1][0].toLocaleUpperCase('tr')+'.':first;}
 function apply(){
   const bar=ensureBar();if(!bar)return;
   const c=counts(period),act=active(),avg=avgOf(c),th=Math.max(1,avg*0.2);
@@ -3681,13 +3680,6 @@ function apply(){
     const lo=arr[0],hi=arr[arr.length-1],loN=arr.filter(x=>x.n===lo.n).length-1,hiN=arr.filter(x=>x.n===hi.n).length-1;
     sum.innerHTML=PL[period]+' · ort. <b>'+f1(avg)+'</b> görev · en az: <b>'+esc(nmOf(lo.s))+'</b>'+(loN?' +'+loN:'')+' ('+lo.n+') · en çok: <b>'+esc(nmOf(hi.s))+'</b>'+(hiN?' +'+hiN:'')+' ('+hi.n+')';
   }else sum.textContent='';
-  // seçili satır için öneri
-  const sug=document.getElementById('ldSug'),it=curItem();sug.hidden=true;sug.innerHTML='';
-  if(it&&it.day>=0){
-    const date=dayIso(it.day),inRow=new Set(splitPeople(it.people).map(pk)),busy=busyOn(date)||{};
-    const cand=S.staff.map((s,i)=>({s,i,n:c[nk(s.s)]||0})).filter(x=>!x.s.off&&!inRow.has(nk(x.s.s))&&!unavailable(x.s,date)&&!busy[nk(x.s.s)]).sort((a,b)=>a.n-b.n||nmOf(a.s).localeCompare(nmOf(b.s),'tr')).slice(0,3);
-    if(cand.length){sug.hidden=false;sug.innerHTML='<span>Bu satır için en az yüklü:</span>'+cand.map(x=>'<button type="button" data-ldadd="'+x.i+'" title="Satıra ekle">+ '+esc(nmOf(x.s))+' ('+x.n+')</button>').join('');}
-  }
 }
 const _rs=renderSide;renderSide=function(){_rs.apply(this,arguments);try{apply();}catch(e){console.error('görev yükü',e);}};
 try{apply();}catch(e){}
