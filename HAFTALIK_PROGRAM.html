@@ -1769,9 +1769,9 @@ $('#notice').addEventListener('click',e=>{const k=e.target.closest('[data-nk]'),
 /* ---------- haftalar ---------- */
 $('#weekSel').onchange=e=>{USER_NAV=true;commitEdit();S.cur=e.target.value;sel=null;save();render();};
 function goto(k){USER_NAV=true;commitEdit();if(!S.weeks[k]){snap();S.weeks[k]=blankWeek(k);markBorn(k);}S.cur=k;sel=null;save();render();}
-$('#prevW').onclick=()=>goto(iso(addDays(fromIso(S.cur),-7)));
-$('#nextW').onclick=()=>goto(iso(addDays(fromIso(S.cur),7)));
-$('#newW').onclick=()=>{const last=Object.keys(S.weeks).sort().pop();const def=iso(addDays(fromIso(last),7));
+$('#prevW').onclick=()=>stepWeek(-7);
+$('#nextW').onclick=()=>stepWeek(7);
+$('#newW').onclick=()=>{const last=Object.keys(S.weeks).sort().pop();const def=GK||iso(addDays(fromIso(last),7));
   ask('Yeni hafta',`<p>Haftanın herhangi bir gününü seçin (Pazartesi’ye yuvarlanır):<br><input type="date" id="nW" value="${def}"></p><label><input type="checkbox" id="nA"> Aylık programdaki oyunları satır olarak öner (dekor kur/sök taslağı)</label>`,()=>{if(!validIso($('#nW').value))return toast('Geçerli bir tarih seçin'),false;const k=iso(monday(fromIso($('#nW').value)));if(S.weeks[k]){goto(k);return toast('Bu hafta zaten var');}snap();S.weeks[k]=blankWeek(k);markBorn(k);S.cur=k;sel=null;if($('#nA').checked)draftFromMonthly();save();render();});};
 function draftFromMonthly(onlyMissing){const g=G(),L=layout(g);if(!L)return toast('Tabloda “TARİH/GÜN” başlığı bulunamadı');MIDX=monthlyIndex();const mon=fromIso(S.cur),have=onlyMissing?items():[];let n=0;const C=L.col;
   GUN.forEach((gn,d)=>{(MIDX[iso(addDays(mon,d))]||[]).filter(it=>unitCrew(it.text).length&&!(onlyMissing&&covered(d,it,have))).forEach(it=>{
@@ -1793,7 +1793,49 @@ $('#copyW').onclick=()=>{commitEdit();
     S.weeks[k].g=g;shiftDates(g,k);try{fixSigns(g);}catch(e){}const L=layout(g);
     if(!keep&&L&&L.col.ppl!=null)for(let r=L.first;r<=L.end;r++){const m=mergeAt(g,r,L.col.ppl);if(!m||m[0]===r)cset(g,r,L.col.ppl,{t:''});}
     S.cur=k;sel=null;save();render();toast('Hafta kopyalandı: '+weekLabel(k));});};
-$('#delW').onclick=()=>{if(Object.keys(S.weeks).length<2)return toast('Son hafta silinemez');ask('Haftayı sil',`<p><b>${weekLabel(S.cur)}</b> haftası silinsin mi? (Geri al ile dönebilirsiniz)</p>`,()=>{snap();SY.delq=SY.delq||{};SY.delq[S.cur]=Date.now();saveSY();delete S.weeks[S.cur];S.cur=Object.keys(S.weeks).sort().pop();sel=null;save();render();});};
+function askDelWeek(k){if(!S.weeks[k])return;if(Object.keys(S.weeks).length<2)return toast('Son hafta silinemez');ask('Haftayı sil',`<p><b>${weekLabel(k)}</b> haftası silinsin mi? (Geri al ile dönebilirsiniz)</p>`,()=>{if(!S.weeks[k]||Object.keys(S.weeks).length<2)return;commitEdit();snap();SY.delq=SY.delq||{};SY.delq[k]=Date.now();saveSY();delete S.weeks[k];if(S.cur===k){const ks=Object.keys(S.weeks).sort();S.cur=ks.filter(x=>x<k).pop()||ks[0];sel=null;}save();render();toast('Hafta silindi: '+weekLabel(k));});}
+$('#delW').onclick=()=>askDelWeek(S.cur);
+/* oklar yalnızca gezdirir: kayıtlı olmayan hafta boş önizleme olarak açılır, hafta yalnızca Yeni hafta ile eklenir */
+var GK=null,GCUR=null;
+function stepWeek(n){const k=iso(addDays(fromIso(GK||S.cur),n));commitEdit();if(S.weeks[k]){GK=null;goto(k);}else{GK=k;GCUR=S.cur;sel=null;paintWeekNav();}}
+function paintWeekNav(){
+  if(GK){if(S.weeks[GK]){S.cur=GK;GK=null;return render();}if(S.cur!==GCUR)GK=null;}
+  document.body.classList.toggle('ghostweek',!!GK);
+  const b=$('#wkBtn');if(b)b.textContent=weekLabel(GK||S.cur);
+  const t=$('#ghostLbl');if(t&&GK)t.textContent=weekLabel(GK);
+  if($('#wkList')&&!$('#wkList').hidden)fillWeekList();}
+function fillWeekList(){const L=$('#wkList');L.innerHTML=Object.keys(S.weeks).sort().map(k=>`<div class="wkrow${!GK&&k===S.cur?' on':''}"><button type="button" class="wkpick" data-k="${k}">${weekLabel(k)}</button><button type="button" class="wkdel" data-del="${k}" title="Bu haftayı sil" aria-label="${weekLabel(k)} haftasını sil">✕</button></div>`).join('');}
+(function(){
+  const st=document.createElement('style');st.textContent=`
+#weekSel{display:none!important}
+#wkBtn{border:none;height:30px;min-width:210px;padding:0 26px 0 12px;font:inherit;font-weight:700;color:var(--ink);background:#fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='6'%3E%3Cpath d='M1 1l4 4 4-4' fill='none' stroke='%23333' stroke-width='1.6'/%3E%3C/svg%3E") no-repeat right 9px center;text-align:left;cursor:pointer}
+#wkList{position:fixed;z-index:9000;background:#fff;border:1px solid #c9ccd1;border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.16);max-height:min(640px,70vh);overflow-y:auto;min-width:270px;padding:4px}
+#wkList[hidden]{display:none}
+.wkrow{display:flex;align-items:center;border-radius:6px}
+.wkrow:hover{background:#f1f5f6}
+.wkrow.on{background:#1967d2}.wkrow.on .wkpick{color:#fff}.wkrow.on .wkdel{color:#cfe0fa}
+.wkpick{flex:1;border:0;background:none;text-align:left;padding:7px 10px;font:inherit;font-size:14px;color:#1d2a2e;cursor:pointer}
+.wkdel{border:0;background:none;width:30px;height:30px;margin-right:2px;border-radius:6px;color:#9aa3a7;font-size:13px;cursor:pointer}
+.wkrow .wkdel:hover{background:#c0392b;color:#fff}
+#ghostBox{display:none}
+body.ghostweek #ghostBox{display:block;margin:18px 0;padding:56px 20px;text-align:center;background:#fff;border:1.5px dashed #c9b98f;border-radius:12px}
+#ghostBox h3{margin:0 0 6px;font-size:22px;color:#0e4a57}#ghostBox p{margin:0 0 18px;color:#7a6a58}
+body.ghostweek :is(#weekTitleRow,#desktopSmartSearch,.sheet,.main>.hint,#xbar,#pubB,#draftB,#addDayB,#copyW,#delW){display:none!important}
+@media print{#wkList,#ghostBox{display:none!important}}`;document.head.appendChild(st);
+  const sel_=$('#weekSel'),b=document.createElement('button');b.type='button';b.id='wkBtn';b.setAttribute('aria-label','Hafta seçimi');sel_.after(b);
+  const L=document.createElement('div');L.id='wkList';L.hidden=true;document.body.appendChild(L);
+  const g=document.createElement('div');g.id='ghostBox';g.innerHTML='<h3 id="ghostLbl"></h3><p>Bu hafta için program yok.</p><button type="button" class="btn gold" id="ghostNew">+ Bu haftayı ekle</button>';
+  document.querySelector('.sheet').before(g);
+  $('#ghostNew').onclick=()=>$('#newW').click();
+  b.onclick=()=>{L.hidden=!L.hidden;if(L.hidden)return;fillWeekList();const r=b.getBoundingClientRect();L.style.left=r.left+'px';L.style.top=(r.bottom+3)+'px';const on=L.querySelector('.on');if(on)L.scrollTop=on.offsetTop-L.clientHeight/2;};
+  L.onclick=e=>{const d=e.target.closest('[data-del]');if(d){L.hidden=true;return askDelWeek(d.dataset.del);}const p=e.target.closest('[data-k]');if(p){L.hidden=true;GK=null;goto(p.dataset.k);}};
+  document.addEventListener('mousedown',e=>{if(!L.hidden&&!L.contains(e.target)&&e.target!==b)L.hidden=true;},true);
+  document.addEventListener('keydown',e=>{if(e.key==='Escape')L.hidden=true;},true);
+  const block=e=>{if(GK&&!(e.target.closest&&e.target.closest('dialog,input,textarea,select,button')))e.stopImmediatePropagation();};
+  ['keydown','paste','cut'].forEach(t=>window.addEventListener(t,block,true));
+  const r0=render;render=function(){r0.apply(this,arguments);paintWeekNav();};
+  paintWeekNav();
+})();
 $('#undoB').onclick=undo;$('#redoB').onclick=redo;
 /* ---------- gün ekle: tabloda eksik günleri doğru sıraya ekler ---------- */
 function missingDays(){const g=G(),L=layout(g);if(!L||L.col.date==null)return null;const dm=rowDayMap(g,L),have=new Set();
