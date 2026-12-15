@@ -3533,7 +3533,7 @@ const originalSide=renderSide;renderSide=function(){originalSide.apply(this,argu
 const originalLeaves=renderLeaves;renderLeaves=function(){originalLeaves.apply(this,arguments);document.querySelectorAll('.leave-entry').forEach(el=>el.classList.toggle('report',/ · Rapor/.test(el.textContent)));};
 const legend=document.querySelector('#drawer .pp-legend');if(legend){const combined=legend.querySelector('.lg.leave');if(combined)combined.parentElement.innerHTML='<i class="lg leave"></i>İzinli';const report=document.createElement('span');report.innerHTML='<i class="lg report"></i>Raporlu';legend.insertBefore(report,legend.lastElementChild);}
 function positionTip(el){const r=el.getBoundingClientRect(),w=tip.offsetWidth,h=tip.offsetHeight;const right=r.right+12,left=r.left-w-12;tip.style.left=Math.max(12,Math.min(right+w<=innerWidth-12?right:left,innerWidth-w-12))+'px';tip.style.top=Math.max(12,Math.min(r.top,innerHeight-h-12))+'px';}
-function staffTip(el){const st=S.staff[+el.dataset.st];if(!st)return;clearTimeout(tipTimer);const it=curItem(),date=it&&it.day>=0?dayIso(it.day):iso(new Date()),status=unavailable(st,date),plays=staffResponsiblePlays(st),n=el.querySelector('.pc-n');tip.innerHTML='<div class="tip-heading">'+esc(st.full||st.s)+'</div><div class="tip-content"><p>Kısa ad: <b>'+esc(st.s)+'</b></p>'+(st.title?'<p>'+esc(st.title)+'</p>':'')+(status?'<span class="tip-status '+(status.startsWith('raporlu')?'report':'leave')+'">'+(status.startsWith('raporlu')?'RAPORLU':status==='pasif'?'PASİF':'İZİNLİ')+'</span><p>'+esc(status)+'</p>':'<span class="tip-status">Bu tarihte izin / rapor yok</span>')+(n?'<p>Bu haftada <b>'+esc(n.textContent)+' görev</b> kayıtlı.</p>':'')+(plays.length?'<span class="tip-label">SORUMLU OLDUĞU OYUNLAR</span><ul>'+plays.map(p=>'<li>'+esc(p)+(staffPlayTitle(st,p)?' <i>('+esc(staffPlayTitle(st,p))+')</i>':'')+'</li>').join('')+'</ul>':'<p>Sorumlu oyun belirtilmemiş.</p>')+'<hr><p>İsme tıklayın: seçili satıra ekle / çıkar.<br>Kaleme tıklayın: personel bilgilerini düzenle.</p></div>';tip.style.display='block';el.setAttribute('aria-describedby','weeklyTip');positionTip(el);}
+function staffTip(el){const st=S.staff[+el.dataset.st];if(!st)return;clearTimeout(tipTimer);const it=curItem(),date=it&&it.day>=0?dayIso(it.day):iso(new Date()),status=unavailable(st,date),plays=staffResponsiblePlays(st),n=el.querySelector('.pc-n');tip.innerHTML='<div class="tip-heading">'+esc(st.full||st.s)+'</div><div class="tip-content"><p>Kısa ad: <b>'+esc(st.s)+'</b></p>'+(st.title?'<p>'+esc(st.title)+'</p>':'')+(status?'<span class="tip-status '+(status.startsWith('raporlu')?'report':'leave')+'">'+(status.startsWith('raporlu')?'RAPORLU':status==='pasif'?'PASİF':'İZİNLİ')+'</span><p>'+esc(status)+'</p>':'<span class="tip-status">Bu tarihte izin / rapor yok</span>')+loadTipHtml(st)+(plays.length?'<span class="tip-label">SORUMLU OLDUĞU OYUNLAR</span><ul>'+plays.map(p=>'<li>'+esc(p)+(staffPlayTitle(st,p)?' <i>('+esc(staffPlayTitle(st,p))+')</i>':'')+'</li>').join('')+'</ul>':'<p>Sorumlu oyun belirtilmemiş.</p>')+'<hr><p>İsme tıklayın: seçili satıra ekle / çıkar.<br>Kaleme tıklayın: personel bilgilerini düzenle.</p></div>';tip.style.display='block';el.setAttribute('aria-describedby','weeklyTip');positionTip(el);}
 const staff=document.getElementById('staff');staff.addEventListener('pointerover',e=>{const el=e.target.closest('[data-st]');if(!el||el.contains(e.relatedTarget))return;clearTimeout(tipTimer);tipTimer=setTimeout(()=>staffTip(el),180);});
 staff.addEventListener('pointerout',e=>{const el=e.target.closest('[data-st]');if(el&&!el.contains(e.relatedTarget)&&!tip.contains(e.relatedTarget)){clearTimeout(tipTimer);tipTimer=setTimeout(hideWeeklyTip,180);el.removeAttribute('aria-describedby');}});
 staff.addEventListener('focusin',e=>{const el=e.target.closest('[data-st]');if(el)staffTip(el);});staff.addEventListener('focusout',hideWeeklyTip);staff.addEventListener('pointerdown',hideWeeklyTip);tip.addEventListener('pointerenter',()=>clearTimeout(tipTimer));tip.addEventListener('pointerleave',hideWeeklyTip);
@@ -3592,5 +3592,106 @@ if(window.ResizeObserver)new ResizeObserver(()=>{const d=document.getElementById
 })();
 </script>
 
+
+<style id="load-balance-style">
+#ldBar{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:0 0 8px}
+#ldBar .ld-seg{display:inline-flex;border:1px solid var(--ui-line,#cfc3a3);border-radius:8px;overflow:hidden;background:#fff}
+#ldBar .ld-seg button,#ldBar .ld-sort{border:0;background:transparent;padding:4px 9px;font:700 11px Manrope,sans-serif;color:var(--primary);cursor:pointer;white-space:nowrap}
+#ldBar .ld-seg button.on{background:var(--primary);color:#fff}
+#ldBar .ld-sort{border:1px solid var(--ui-line,#cfc3a3);border-radius:8px;background:#fff}
+#ldBar .ld-sort.on{background:var(--primary);color:#fff;border-color:var(--primary)}
+#ldBar .ld-sum{flex:1 1 100%;font:600 10.5px/1.45 Manrope,sans-serif;color:var(--muted)}
+#ldBar .ld-sum b{color:var(--ink,#222)}
+#ldBar .ld-sug{flex:1 1 100%;display:flex;flex-wrap:wrap;align-items:center;gap:5px;font:700 10.5px Manrope,sans-serif;color:#17603a}
+#ldBar .ld-sug button{border:1px solid #9fd3ae;background:#e6f5ea;color:#17603a;border-radius:999px;padding:2px 8px;font:700 10.5px Manrope,sans-serif;cursor:pointer}
+#ldBar .ld-sug button:hover{background:#d3eddb}
+#drawer #staff .pc-n.ld-low{background:#dcf1e1;color:#17603a}
+#drawer #staff .pc-n.ld-high{background:#fde1c4;color:#9a4300}
+#drawer #staff .pc.in .pc-n.ld-low{background:#b7e8c5;color:#0d4a2a}
+#drawer #staff .pc.in .pc-n.ld-high{background:#ffd2a1;color:#7a3500}
+#drawer #staff .pc-n.ld-zero{opacity:.75}
+</style>
+<script id="load-balance">
+(function(){
+let period='week',sortOn=false,cache=null;
+const PL={week:'Hafta',month:'Ay',all:'Tümü'};
+function inval(){cache=null;}
+const _save=save;save=function(){inval();return _save.apply(this,arguments);};
+const _undo=undo;undo=function(){inval();return _undo.apply(this,arguments);};
+const _redo=redo;redo=function(){inval();return _redo.apply(this,arguments);};
+function monthKey(){return iso(addDays(fromIso(S.cur),3)).slice(0,7);}
+function weekCounts(){const c={};items().forEach(i=>splitPeople(i.people).forEach(p=>{const k=pk(p);c[k]=(c[k]||0)+1;}));return c;}
+function longCounts(){
+  if(cache&&cache.cur===S.cur)return cache;
+  const mk=monthKey(),month={},all={};
+  reportEntries().forEach(e=>e.people.forEach(k=>{all[k]=(all[k]||0)+1;if(e.d.slice(0,7)===mk)month[k]=(month[k]||0)+1;}));
+  cache={cur:S.cur,month,all};return cache;
+}
+function counts(per){if(per==='week')return weekCounts();const L=longCounts();return per==='month'?L.month:L.all;}
+function active(){return (S.staff||[]).filter(s=>!s.off);}
+function avgOf(c){const a=active();return a.length?a.reduce((t,s)=>t+(c[nk(s.s)]||0),0)/a.length:0;}
+const f1=x=>(Math.round(x*10)/10).toString().replace('.',',');
+window.loadTipHtml=function(st){
+  const k=nk(st.s),w=weekCounts(),L=longCounts();
+  return '<p>Görev yükü: hafta <b>'+(w[k]||0)+'</b> (ort. '+f1(avgOf(w))+') · ay <b>'+(L.month[k]||0)+'</b> (ort. '+f1(avgOf(L.month))+') · tümü <b>'+(L.all[k]||0)+'</b> (ort. '+f1(avgOf(L.all))+')</p>';
+};
+function ensureBar(){
+  let bar=document.getElementById('ldBar');if(bar)return bar;
+  const list=document.getElementById('staff');if(!list)return null;
+  bar=document.createElement('div');bar.id='ldBar';
+  bar.innerHTML='<div class="ld-seg" role="group" aria-label="Görev yükü dönemi">'+Object.keys(PL).map(k=>'<button type="button" data-ldp="'+k+'">'+PL[k]+'</button>').join('')+'</div><button type="button" class="ld-sort" id="ldSort" title="Az görev alanlar üstte">⚖ Az yüklüden başla</button><div class="ld-sum" id="ldSum"></div><div class="ld-sug" id="ldSug" hidden></div>';
+  list.parentNode.insertBefore(bar,list);
+  bar.addEventListener('click',e=>{
+    const b=e.target.closest('[data-ldp]');if(b){period=b.dataset.ldp;apply();return;}
+    if(e.target.closest('#ldSort')){sortOn=!sortOn;apply();return;}
+    const g=e.target.closest('[data-ldadd]');if(g){const el=document.querySelector('#staff [data-st="'+g.dataset.ldadd+'"]');if(el)el.click();}
+  });
+  return bar;
+}
+function apply(){
+  const bar=ensureBar();if(!bar)return;
+  const c=counts(period),act=active(),avg=avgOf(c),th=Math.max(1,avg*0.2);
+  bar.querySelectorAll('[data-ldp]').forEach(b=>b.classList.toggle('on',b.dataset.ldp===period));
+  document.getElementById('ldSort').classList.toggle('on',sortOn);
+  const nmOf=s=>(s.full||s.s);
+  const rank=new Map();
+  const cards=[...document.querySelectorAll('#staff [data-st]')];
+  cards.forEach(el=>{
+    const s=S.staff[+el.dataset.st];if(!s)return;const n=c[nk(s.s)]||0;
+    let b=el.querySelector('.pc-n');
+    if(!b){b=document.createElement('span');b.className='pc-n';const ed=el.querySelector('.profile-edit');el.insertBefore(b,ed||null);}
+    b.textContent=n;
+    b.classList.remove('ld-low','ld-high','ld-zero');
+    if(!s.off){if(n<=avg-th)b.classList.add('ld-low');else if(n>=avg+th)b.classList.add('ld-high');}
+    if(!n)b.classList.add('ld-zero');
+    b.title=PL[period]+': '+n+' görev · ortalama '+f1(avg);
+  });
+  cards.forEach(el=>{el.style.order='';});
+  if(sortOn){
+    const date=(()=>{const it=curItem();return it&&it.day>=0?dayIso(it.day):iso(new Date());})();
+    cards.map(el=>({el,s:S.staff[+el.dataset.st]})).filter(x=>x.s).sort((a,b)=>{
+      const ua=(a.s.off||unavailable(a.s,date))?1:0,ub=(b.s.off||unavailable(b.s,date))?1:0;
+      if(ua!==ub)return ua-ub;const d=(c[nk(a.s.s)]||0)-(c[nk(b.s.s)]||0);return d||nmOf(a.s).localeCompare(nmOf(b.s),'tr');
+    }).forEach((x,i)=>{x.el.style.order=i+1;});
+  }
+  // özet
+  const sum=document.getElementById('ldSum');
+  if(act.length){
+    const arr=act.map(s=>({s,n:c[nk(s.s)]||0})).sort((a,b)=>a.n-b.n||nmOf(a.s).localeCompare(nmOf(b.s),'tr'));
+    const lo=arr[0],hi=arr[arr.length-1],loN=arr.filter(x=>x.n===lo.n).length-1,hiN=arr.filter(x=>x.n===hi.n).length-1;
+    sum.innerHTML=PL[period]+' · ort. <b>'+f1(avg)+'</b> görev · en az: <b>'+esc(nmOf(lo.s))+'</b>'+(loN?' +'+loN:'')+' ('+lo.n+') · en çok: <b>'+esc(nmOf(hi.s))+'</b>'+(hiN?' +'+hiN:'')+' ('+hi.n+')';
+  }else sum.textContent='';
+  // seçili satır için öneri
+  const sug=document.getElementById('ldSug'),it=curItem();sug.hidden=true;sug.innerHTML='';
+  if(it&&it.day>=0){
+    const date=dayIso(it.day),inRow=new Set(splitPeople(it.people).map(pk)),busy=busyOn(date)||{};
+    const cand=S.staff.map((s,i)=>({s,i,n:c[nk(s.s)]||0})).filter(x=>!x.s.off&&!inRow.has(nk(x.s.s))&&!unavailable(x.s,date)&&!busy[nk(x.s.s)]).sort((a,b)=>a.n-b.n||nmOf(a.s).localeCompare(nmOf(b.s),'tr')).slice(0,3);
+    if(cand.length){sug.hidden=false;sug.innerHTML='<span>Bu satır için en az yüklü:</span>'+cand.map(x=>'<button type="button" data-ldadd="'+x.i+'" title="Satıra ekle">+ '+esc(nmOf(x.s))+' ('+x.n+')</button>').join('');}
+  }
+}
+const _rs=renderSide;renderSide=function(){_rs.apply(this,arguments);try{apply();}catch(e){console.error('görev yükü',e);}};
+try{apply();}catch(e){}
+})();
+</script>
 </body>
 </html>
