@@ -1231,7 +1231,7 @@ function renderDoc(){
     +Array.from({length:g.cols},(_,i)=>`<th class="ch" data-ch="${i}">${colName(i)}<i class="cres" data-cr="${i}"></i></th>`).join('')+'</tr></thead><tbody>';
   for(let r=0;r<g.rows;r++){h+=`<tr data-row="${r}" style="${g.rowh&&g.rowh[r]?'height:'+g.rowh[r]+'px':''}"><th class="rh" data-rh="${r}">${r+1}</th>`;
     for(let c=0;c<g.cols;c++){const k=r+','+c;if(cov[k])continue;
-      const m=mStart[k],x=g.cells[k]||{};
+      const m=mStart[k],x=withColDef(L,r,c,g.cells[k]||{});
       const bd=L&&r>=L.hr-1&&r<=L.end;
       const head=L&&r<L.hr-1;
       const cls=['c',bd?'bd':'',head?'doc-head-cell':'',head&&r===0?'doc-head-top':'',head&&r===L.hr-2?'doc-head-bottom':'',head&&c===0?'doc-head-left':'',head&&c===g.cols-1?'doc-head-right':'',L&&c===L.col.ppl&&cf.bad.has(r)?'conf':'',L&&r===L.hr-1?'bdt':'',L&&r===L.hr-2?'bda':'',L&&c===L.col.ppl&&LV.has(r)?'leave':'',L&&c===L.col.ppl&&cf.info.has(r)?'info':''].join(' ');
@@ -1371,8 +1371,10 @@ document.addEventListener('paste',e=>{if(editing||!sel||e.target.closest('input,
   save();refresh();});
 
 /* ---------- araç çubuğu: satır/sütun ekle-sil, birleştir, biçim ---------- */
+/* SAAT ve YER sütunları varsayılan olarak ortalı ve kalın; elle verilen biçim korunur */
+function withColDef(L,r,c,x){return L&&r>=L.first&&(r<=L.end||r<L.first+7)&&(c===L.col.time||c===L.col.place)?Object.assign({b:1,al:'c'},x):x;}
 function styleOp(kind,val){if(!sel)return toast('Önce hücre seçin');commitEdit();snap();const g=G();
-  let allB=true;for(let r=sel.r1;r<=sel.r2;r++)for(let c=sel.c1;c<=sel.c2;c++)if(!(cget(g,r,c)||{}).b)allB=false;
+  let allB=true;for(let r=sel.r1;r<=sel.r2;r++)for(let c=sel.c1;c<=sel.c2;c++)if(!withColDef(layout(g),r,c,cget(g,r,c)||{}).b)allB=false;
   for(let r=sel.r1;r<=sel.r2;r++)for(let c=sel.c1;c<=sel.c2;c++){
     if(kind==='b')cset(g,r,c,{b:allB?0:1});else if(kind==='al')cset(g,r,c,{al:val});else if(kind==='sz')cset(g,r,c,{sz:val});else if(kind==='bg')cset(g,r,c,{bg:val});else if(kind==='fg')cset(g,r,c,{fg:val});}
   save();refresh();}
