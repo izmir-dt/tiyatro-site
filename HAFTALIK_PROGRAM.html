@@ -2238,7 +2238,10 @@ drawerBackdrop.addEventListener('click',()=>{$('#drawer').classList.remove('open
 $('#dClose').addEventListener('click',()=>setTimeout(syncDrawerBackdrop,0));
 $('#tabbar').addEventListener('click',()=>setTimeout(syncDrawerBackdrop,0));
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&$('#drawer').classList.contains('open')){ $('#drawer').classList.remove('open');document.querySelectorAll('#tabbar button').forEach(b=>b.classList.remove('on'));syncDrawerBackdrop();}},true);
-function filterStaff(){const q=nk($('#staffSearch').value);let n=0;document.querySelectorAll('#staff [data-st]').forEach(el=>{const i=+el.dataset.st,s=S.staff[i],ok=!q||nk((s&&s.s||'')+' '+(s&&s.full||'')).includes(q);el.style.display=ok?'':'none';if(ok)n++;});$('#staffVisible').textContent=(q?n+' / ':'')+S.staff.length+' kişi';const em=$('#staffEmpty');if(em)em.hidden=!(q&&!n);}
+
+function hlFoldCh(c){return c.replace(/[İIı]/g,'I').replace(/i/g,'I').replace(/[Şş]/g,'S').replace(/[Ğğ]/g,'G').replace(/[Üü]/g,'U').replace(/[Öö]/g,'O').replace(/[Çç]/g,'C').toUpperCase().slice(0,1)||c;}
+function hlName(text,q){text=String(text==null?'':text);const toks=nk0(q).split(' ').filter(Boolean);if(!toks.length)return esc(text);const f=Array.from(text).map(hlFoldCh).join('');const on=new Array(text.length).fill(false);toks.forEach(t=>{let i=f.indexOf(t);while(i>=0){for(let j=i;j<i+t.length;j++)on[j]=true;i=f.indexOf(t,i+1);}});let out='',open=false;Array.from(text).forEach((ch,i)=>{if(on[i]&&!open){out+='<mark class="hl">';open=true;}if(!on[i]&&open){out+='</mark>';open=false;}out+=esc(ch);});if(open)out+='</mark>';return out;}
+function filterStaff(){const q=nk($('#staffSearch').value);let n=0;document.querySelectorAll('#staff [data-st]').forEach(el=>{const i=+el.dataset.st,s=S.staff[i],ok=!q||nk((s&&s.s||'')+' '+(s&&s.full||'')).includes(q);el.style.display=ok?'':'none';if(ok)n++;const b=el.querySelector('.pc-tx b');if(b){if(b.dataset.orig==null)b.dataset.orig=b.textContent;b.innerHTML=q?hlName(b.dataset.orig,$('#staffSearch').value):esc(b.dataset.orig);}});$('#staffVisible').textContent=(q?n+' / ':'')+S.staff.length+' kişi';const em=$('#staffEmpty');if(em)em.hidden=!(q&&!n);}
 $('#staffSearch').addEventListener('input',filterStaff);
 $('#staffClear').addEventListener('click',()=>{$('#staffSearch').value='';filterStaff();$('#staffSearch').focus();});
 const _renderSideProfessional=renderSide;
@@ -3424,7 +3427,7 @@ function smartPersonEntries(query){
  const keys=new Set(S.staff.filter(st=>matches((st.full||'')+' '+st.s)).map(st=>nk(st.s)));
  return reportEntries().filter(e=>e.people.some(k=>keys.has(k)||matches(k))).sort((a,b)=>(a.d+a.time).localeCompare(b.d+b.time));
 }
-function showSmartResults(input){const box=document.getElementById('smartResults-'+input.dataset.smartSearch);if(!box)return;const q=input.value.trim();box.hidden=!q;if(!q){box.innerHTML='';return;}const entries=smartPersonEntries(q);box.innerHTML='<p class="smart-summary">Kayıtlı tüm haftalar · '+entries.length+' görev</p>'+entries.map(e=>'<article class="smart-result"><b>'+dmy(fromIso(e.d))+' · '+GUN[(fromIso(e.d).getDay()+6)%7]+'</b><small>'+esc(e.time||'Saat belirtilmedi')+' · '+esc(e.place||'Yer belirtilmedi')+'</small><p>'+esc(e.task||'İş açıklaması belirtilmedi')+'</p><small>'+e.people.map(k=>{const st=S.staff.find(x=>nk(x.s)===k);return esc(st?st.full||st.s:k);}).join(' · ')+'</small></article>').join('')+(entries.length?'':'<p>Bu kişi için kayıtlı görev bulunamadı.</p>');}
+function showSmartResults(input){const box=document.getElementById('smartResults-'+input.dataset.smartSearch);if(!box)return;const q=input.value.trim();box.hidden=!q;if(!q){box.innerHTML='';return;}const entries=smartPersonEntries(q);box.innerHTML='<p class="smart-summary">Kayıtlı tüm haftalar · '+entries.length+' görev</p>'+entries.map(e=>'<article class="smart-result"><b>'+dmy(fromIso(e.d))+' · '+GUN[(fromIso(e.d).getDay()+6)%7]+'</b><small>'+esc(e.time||'Saat belirtilmedi')+' · '+esc(e.place||'Yer belirtilmedi')+'</small><p>'+esc(e.task||'İş açıklaması belirtilmedi')+'</p><small>'+e.people.map(k=>{const st=S.staff.find(x=>nk(x.s)===k);return hlName(st?st.full||st.s:k,q);}).join(' · ')+'</small></article>').join('')+(entries.length?'':'<p>Bu kişi için kayıtlı görev bulunamadı.</p>');}
 document.addEventListener('input',e=>{if(e.target.matches('[data-smart-search]'))showSmartResults(e.target);});
 document.addEventListener('click',e=>{const clear=e.target.closest('[data-smart-clear]');if(clear){const input=document.getElementById('smartSearch-'+clear.dataset.smartClear);input.value='';showSmartResults(input);input.focus();}if(e.target.closest('#printStaffB,[data-print-staff]'))printStaffList();});
 const finalRefresh=refresh;refresh=function(){finalRefresh.apply(this,arguments);document.querySelectorAll('[data-smart-search]').forEach(input=>{if(input.value)showSmartResults(input);});};
@@ -3543,12 +3546,13 @@ aside#drawer[data-tab="staff"]{padding:0 12px 10px!important;border-radius:12px!
 #drawer #staff{gap:4px;padding:2px;grid-template-columns:repeat(2,minmax(0,1fr))}
 #drawer #staff .pc{position:relative;display:flex;gap:5px;min-height:30px;height:30px;padding:2px 7px;border-radius:8px;box-shadow:none;overflow:visible}
 #drawer #staff .pc-av{display:none}
-#drawer #staff .pc-tx{flex:1;min-width:0;display:block;padding-right:0}
-#drawer #staff .pc-tx b{display:block;font-size:11.5px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#drawer #staff .pc-tx{flex:1;min-width:0;display:flex;flex-direction:row;align-items:center;gap:5px;padding-right:0}
+#drawer #staff .pc-tx b{display:block;flex:0 1 auto;min-width:0;font-size:11.5px;line-height:1.4;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 #drawer #staff .pc-tx>small:not(.status-badge){display:none}
 #drawer #staff .pc-n{position:static;flex:none;margin:0;min-width:16px;height:16px;padding:0 4px;line-height:16px;font-size:9px}
 #drawer #staff .profile-edit{flex:none;width:22px;height:22px;border-radius:5px;font-size:12px}
-#drawer #staff .status-badge{display:inline!important;font-size:8px!important;line-height:1.2!important;padding:1px 4px;margin:0;border-radius:3px}
+#drawer #staff .status-badge{display:inline-block!important;flex:none;align-self:center!important;font-size:8px!important;line-height:1.2!important;padding:1px 4px;margin:0!important;border-radius:3px;white-space:nowrap}
+#drawer #staff mark.hl,#desktopSmartSearch mark.hl,.smart-result mark.hl{background:#ffd24d;color:#2a1c00;border-radius:2px;padding:0 1px;font-weight:800}
 #drawer #staff .pc.leave .pc-tx b,#drawer #staff .pc.off .pc-tx b{font-size:10.5px;line-height:1.2}
 #drawer #staff .pc.mgr::after{top:-3px;right:-2px;width:12px;height:12px;line-height:12px;font-size:8px}
 #drawer[data-tab="staff"] .pp-legend{margin-top:8px!important;padding:7px 0 0;gap:3px 9px;font-size:9px;line-height:1.3}
