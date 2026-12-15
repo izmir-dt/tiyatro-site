@@ -3744,6 +3744,7 @@ label();
 <style id="notify-style">
 .toast{display:flex;align-items:center;gap:8px;max-width:min(92vw,520px);text-align:left}
 .toast::before{flex:none;font-weight:800}
+#saveChip{font:600 11.5px Manrope,sans-serif;color:#6b5e49;white-space:nowrap;padding:0 4px}#saveChip.bad{color:#9b1c1c;font-weight:800}
 #toast.t-ok{background:#1d6b3a}#toast.t-ok::before{content:'✓'}
 #toast.t-warn{background:#9a5b00}#toast.t-warn::before{content:'!'}
 #toast.t-err{background:#9b1c1c}#toast.t-err::before{content:'✕'}
@@ -3768,17 +3769,23 @@ toast=function(m,kind){
   el._t=setTimeout(()=>el.classList.remove('on'),kind==='err'?4800:kind==='warn'?3400:2400);
 };
 const _snap=snap;snap=function(){lastEdit=Date.now();return _snap.apply(this,arguments);};
+function saveNote(ok){
+  let e=document.getElementById('saveChip');
+  if(!e){const sc=document.getElementById('syncState');if(!sc)return;e=document.createElement('span');e.id='saveChip';sc.insertAdjacentElement('afterend',e);}
+  const t=(typeof clock==='function'?clock():new Date().toTimeString().slice(0,5));
+  e.className=ok?'':'bad';e.textContent=ok?'✓ kaydedildi '+t:'⚠ bu cihaza kaydedilemedi';
+  e.title=ok?'Değişiklikler bu cihaza kaydedildi ('+t+')':'Tarayıcı depolaması dolu olabilir; kayıt E-Tabloda tutuluyor';
+}
 const _sf=saveFlush;
 saveFlush=function(){
   const r=_sf.apply(this,arguments),n=Date.now();
-  if(n-lastEdit<4000&&n-lastNote>5000&&n-lastErrAt>1500){lastNote=n;toast('Değişiklikler kaydedildi','ok');}
+  saveNote(n-lastErrAt>1500);
   return r;
 };
 const _chip=chip;
 chip=function(st,text){
   const r=_chip.apply(this,arguments),n=Date.now();
-  if(st==='ok'&&n-lastEdit<20000&&n-lastSyncNote>8000){lastSyncNote=n;toast('☁ E-Tabloya da kaydedildi','ok');}
-  else if(st==='err'&&n-lastSyncErr>20000){lastSyncErr=n;toast(String(text||'E-Tabloya kaydedilemedi')+' — değişiklikler bu tarayıcıda saklı','err');}
+  if(st==='err'&&n-lastSyncErr>20000){lastSyncErr=n;toast(String(text||'E-Tabloya kaydedilemedi')+' — değişiklikler bu tarayıcıda saklı','err');}
   return r;
 };
 /* ---- Tüm haftalık programları tek seferde yazdır ---- */
