@@ -1309,6 +1309,17 @@ function startEdit(td,init){if(!td)return;commitEdit();editing=td;try{td.content
 function commitEdit(){if(!editing)return;acHide();const td=editing;editing=null;const r=+td.dataset.r,c=+td.dataset.c,g=G();let v=textOf(td);td.contentEditable='false';
   const L0=layout(g);if(L0&&c===L0.col.ppl)v=v.replace(/[\s–—,\-]+$/,''); /* görevlilerde sondaki ayraç temizlenir */
   if(v!==ctext(g,r,c)){snap();cset(g,r,c,{t:v});save();refresh();}else{td.classList.remove('ed');if(L0&&c===L0.col.task&&r>=L0.first&&r<=L0.end)td.innerHTML=boldPlays(esc(v));else if(textOf(td)!==v)td.textContent=v;}}
+/* yazarken de “OYUN ADI” kalın görünsün: metne dokunmadan vurgulanır, imleç etkilenmez */
+(function(){if(!window.CSS||!CSS.highlights)return;
+  const st=document.createElement('style');st.textContent='::highlight(oyunadi){text-shadow:.4px 0 currentColor,-.3px 0 currentColor}';document.head.appendChild(st);
+  function paint(){CSS.highlights.delete('oyunadi');const td=editing;if(!td)return;const L=layout(G()),r=+td.dataset.r,c=+td.dataset.c;if(!L||c!==L.col.task||r<L.first)return;
+    const nodes=[],w=document.createTreeWalker(td,NodeFilter.SHOW_TEXT);let t='';while(w.nextNode()){nodes.push([w.currentNode,t.length]);t+=w.currentNode.data;}
+    const at=i=>{for(let j=nodes.length-1;j>=0;j--)if(nodes[j][1]<=i)return[nodes[j][0],i-nodes[j][1]];};
+    const R=[];for(const m of t.matchAll(/“[^”\n]*”/g)){const g=new Range(),a=at(m.index),b=at(m.index+m[0].length-1);g.setStart(a[0],a[1]);g.setEnd(b[0],b[1]+1);R.push(g);}
+    if(R.length)CSS.highlights.set('oyunadi',new Highlight(...R));}
+  const later=()=>requestAnimationFrame(paint);
+  ['input','focusin','focusout','keyup','click'].forEach(e=>document.addEventListener(e,later,true));
+})();
 function move(dr,dc,ext){const g=G();if(!sel)return;let r,c;
   if(ext){r=tail.r+dr;c=tail.c+dc;}else{r=dr>0?sel.r2+dr:dr<0?sel.r1+dr:anc.r;c=dc>0?sel.c2+dc:dc<0?sel.c1+dc:anc.c;}
   r=Math.max(0,Math.min(g.rows-1,r));c=Math.max(0,Math.min(g.cols-1,c));
@@ -1490,8 +1501,9 @@ function seasonKey(p){return nk(String(p||'').replace(/[âÂ]/g,'a').replace(/[�
 function dayPlaysOf(day){const raw=dayPlaysRaw(day);if(!SEASON_PLAYS.length)return raw;const m=new Map(SEASON_PLAYS.map(p=>[seasonKey(p),p])),out=[];raw.forEach(p=>{const q=m.get(seasonKey(p));if(q&&!out.includes(q))out.push(q);});return out;}
 let _apK=null,_apV=null;
 const EXTRA_PLAYS=['KANLI NİGAR','KAFKAS TEBEŞİR DAİRESİ','KURTLAR SOFRASI']; /* kadrosu/aylık programı olmasa da oyun seçiminde çıksın */
-/* oyun listesi: BÜTÜN OYUNLAR dosyasındaki sezon sekmesi (yeni sezonda yalnız SEASON_TAB değişir) */
-const SEASON_TAB='2025-2026 SEZONU',SEASON_KEY='idt_sezon_oyunlari:'+SEASON_TAB;
+/* oyun listesi: haftalık programın kendi sekmesi; o sekme henüz açılmamışsa sezon sekmesinden salt okunur/eklenir */
+const OWN_TAB='HAFTALIK PROGRAM OYUNLARI',FALLBACK_TAB='2025-2026 SEZONU',SEASON_KEY='idt_hp_oyunlari';
+var SEASON_TAB=FALLBACK_TAB;
 var SEASON_PLAYS=(()=>{try{return JSON.parse(localStorage.getItem(SEASON_KEY)||'[]')||[];}catch(e){return [];}})();
 function seasonParse(d){const all=[];if(Array.isArray(d.headers))all.push(d.headers);(d.rows||[]).forEach(r=>all.push(r));
   const cells=r=>Array.isArray(r)?r:Object.values(r||{});let col=0,key=null;
@@ -1500,11 +1512,33 @@ function seasonParse(d){const all=[];if(Array.isArray(d.headers))all.push(d.head
   const out=[],seen=new Set();for(const r of all){const v=String((key&&!Array.isArray(r)?r[key]:cells(r)[col])||'').trim();if(!v||nk(v)===nk('OYUN ADI'))continue;const p=playName(v);if(p&&!seen.has(nk(p))){seen.add(nk(p));out.push(p);}}
   return out.sort((a,b)=>a.localeCompare(b,'tr'));}
 function seasonPaint(){const dl=document.getElementById('responsibility-options');if(dl&&SEASON_PLAYS.length)dl.innerHTML=SEASON_PLAYS.map(p=>'<option value="'+esc(p)+'"></option>').join('');
-  const L=document.getElementById('seasonList');if(L)L.innerHTML=SEASON_PLAYS.length?SEASON_PLAYS.map(p=>'<li>'+esc(p)+'</li>').join(''):'<li>Liste henüz okunamadı.</li>';
-  const n=document.getElementById('seasonN');if(n)n.textContent=SEASON_PLAYS.length+' oyun';}
-async function seasonLoad(){const r=await fetch(SHEET_API+encodeURIComponent(SEASON_TAB)+'?fresh=1',{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);
-  const l=seasonParse(await r.json());if(!l.length)throw new Error('sekme boş geldi');
-  SEASON_PLAYS=l;try{localStorage.setItem(SEASON_KEY,JSON.stringify(l));}catch(e){}seasonPaint();return l;}
+  const can=SEASON_TAB===OWN_TAB,L=document.getElementById('seasonList');
+  if(L)L.innerHTML=SEASON_PLAYS.length?SEASON_PLAYS.map(p=>'<li data-p="'+esc(p)+'" style="display:flex;align-items:center;gap:8px;padding:3px 0;border-bottom:1px solid #eee"><span style="flex:1">'+esc(p)+'</span>'+(can?'<button type="button" class="btn sm" data-sdel aria-label="'+esc(p)+' oyununu sil" title="Listeden sil">✕</button>':'')+'</li>').join(''):'<li>Liste henüz okunamadı.</li>';
+  const n=document.getElementById('seasonN');if(n)n.textContent=SEASON_PLAYS.length+' oyun · '+SEASON_TAB;
+  const h=document.getElementById('seasonHelp');if(h)h.hidden=can;}
+async function seasonLoad(){
+  for(const tab of [OWN_TAB,FALLBACK_TAB]){
+    const r=await fetch(SHEET_API+encodeURIComponent(tab)+'?fresh=1',{cache:'no-store'});
+    if(!r.ok){if(tab===FALLBACK_TAB)throw new Error('HTTP '+r.status);continue;}
+    const l=seasonParse(await r.json());
+    if(!l.length){if(tab===FALLBACK_TAB)throw new Error('sekme boş geldi');continue;}
+    SEASON_TAB=tab;SEASON_PLAYS=l;try{localStorage.setItem(SEASON_KEY,JSON.stringify(l));}catch(e){}seasonPaint();return l;}
+}
+async function seasonDelete(name,li){
+  const msg=$('#seasonMsg'),say=(t,bad)=>{msg.textContent=t;msg.style.color=bad?'#a32b1f':'#1d6b31';};
+  if(SEASON_PLAYS.length<2){seasonPaint();return say('Listede kalan son oyun silinemez.',1);}
+  li.querySelectorAll('button').forEach(x=>x.disabled=true);say('E-Tablodan siliniyor…');
+  const url=SHEET_API+encodeURIComponent(OWN_TAB);
+  try{for(let n=0;n<10;n++){ /* her silmeden önce taze okunur: satır numarası kaymışsa yanlış oyun silinmez */
+      const r=await fetch(url+'?fresh=1',{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);
+      const rows=(await r.json()).rows||[];
+      const i=rows.findIndex(x=>{const v=Array.isArray(x)?x[0]:(x['OYUN ADI']??Object.values(x)[0]);return v&&nk(playName(String(v)))===nk(name);});
+      if(i<0)break;
+      const d=await fetch(url+'/row/'+i,{method:'DELETE'});if(!d.ok)throw new Error('HTTP '+d.status);}
+    await seasonLoad();
+    if(SEASON_PLAYS.some(p=>nk(p)===nk(name)))throw new Error('satır hâlâ tabloda');
+    say('“'+name+'” silindi.');
+  }catch(e){seasonPaint();say('Silinemedi ('+(e&&e.message||e)+').',1);}}
 async function seasonAdd(){const inp=$('#seasonIn'),b=$('#seasonAddB'),msg=$('#seasonMsg'),name=trUp(inp.value.trim().replace(/\s+/g,' '));
   const say=(t,bad)=>{msg.textContent=t;msg.style.color=bad?'#a32b1f':'#1d6b31';};
   if(!name)return say('Önce oyun adını yaz.',1);if(b.disabled)return;b.disabled=true;say('E-Tabloya yazılıyor…');
@@ -1514,8 +1548,13 @@ async function seasonAdd(){const inp=$('#seasonIn'),b=$('#seasonAddB'),msg=$('#s
     SEASON_PLAYS=[...SEASON_PLAYS,playName(name)].sort((a,b)=>a.localeCompare(b,'tr'));try{localStorage.setItem(SEASON_KEY,JSON.stringify(SEASON_PLAYS));}catch(e){}
     seasonPaint();inp.value='';say('“'+name+'” '+SEASON_TAB+' sekmesine eklendi.');
   }catch(e){say('Eklenemedi ('+(e&&e.message||e)+'). İnterneti kontrol edip tekrar dene.',1);}finally{b.disabled=false;}}
-function seasonDlg(){ask('Oyunlar · '+SEASON_TAB,'<div style="display:flex;gap:8px"><input type="text" id="seasonIn" placeholder="Yeni oyun adı…" style="flex:1;min-width:0"><button type="button" class="btn gold" id="seasonAddB">+ Oyun ekle</button></div><p id="seasonMsg" role="status" style="margin:8px 0;min-height:1.2em;font-weight:600"></p><small id="seasonN"></small><ul id="seasonList" style="margin:6px 0 0;padding-left:18px;line-height:1.7"></ul>',null);
+function seasonDlg(){ask('Haftalık program oyunları','<div id="seasonHelp" hidden style="margin-bottom:10px;padding:10px 12px;background:#fdf6e4;border:1px solid #e5d29c;border-radius:8px;font-size:13px;line-height:1.55"><b>Silebilmek için bir kere şunu yap:</b><br>1. E-Tabloda <b>2025-2026 SEZONU</b> sekmesine sağ tıkla → <b>Kopyasını oluştur</b><br>2. Kopyanın adını <b>HAFTALIK PROGRAM OYUNLARI</b> yap<br>3. Bu pencereyi kapatıp tekrar aç</div><div style="display:flex;gap:8px"><input type="text" id="seasonIn" placeholder="Yeni oyun adı…" style="flex:1;min-width:0"><button type="button" class="btn gold" id="seasonAddB">+ Oyun ekle</button></div><p id="seasonMsg" role="status" style="margin:8px 0;min-height:1.2em;font-weight:600"></p><small id="seasonN"></small><ul id="seasonList" style="margin:6px 0 0;padding-left:18px;line-height:1.7"></ul>',null);
   document.querySelector('#dlgF').lastElementChild.textContent='Kapat';
+  $('#seasonList').onclick=e=>{const li=e.target.closest('li[data-p]');if(!li)return;const p=li.dataset.p;
+    if(e.target.closest('[data-sdel]')){seasonPaint();const t=[...document.querySelectorAll('#seasonList li')].find(x=>x.dataset.p===p);
+      t.innerHTML='<span style="flex:1;color:#a32b1f"><b>'+esc(p)+'</b> listeden silinsin mi?</span><button type="button" class="btn sm danger" data-syes>Sil</button><button type="button" class="btn sm" data-sno>Vazgeç</button>';}
+    else if(e.target.closest('[data-sno]'))seasonPaint();
+    else if(e.target.closest('[data-syes]'))seasonDelete(p,li);};
   $('#seasonAddB').onclick=seasonAdd;$('#seasonIn').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();seasonAdd();}};
   seasonPaint();seasonLoad().catch(e=>{const m=$('#seasonMsg');if(m){m.textContent='E-Tablodan okunamadı ('+e.message+').';m.style.color='#a32b1f';}});}
 setTimeout(()=>{const b=document.getElementById('seasonB');if(b)b.onclick=seasonDlg;seasonLoad().catch(()=>{});},0);
