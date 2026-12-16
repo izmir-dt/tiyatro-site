@@ -379,6 +379,7 @@ header.app nav .dd-trigger.on{background:#d39a3d;border-color:#d39a3d;color:#2b1
         <button type="button" class="ddi" data-menu="tasks">🧰 Hazır işler</button>
         <button type="button" class="ddi" data-menu="month">📅 Aylık program</button>
         <button type="button" class="ddi" data-menu="leave">📋 İzin / rapor</button>
+        <button type="button" class="ddi" id="seasonB" title="Sezon oyunları ve oyun ekleme">🎭 Oyunlar / oyun ekle</button>
         <button type="button" class="ddi" id="monthRepB" title="Aylık görev raporu PDF">📊 Aylık rapor</button>
         <button type="button" class="ddi" id="yearRepB" title="Yıllık görev raporu PDF">📈 Yıllık rapor</button>
         <button type="button" class="ddi" id="placeRepB" title="Oyunlara göre kişilerin görevli olduğu yerler">📍 Oyunlara göre görev yerleri</button>
@@ -1486,7 +1487,37 @@ function dayIso(day){return iso(addDays(fromIso(S.cur),day));}
 function dayPlaysOf(day){if(day==null||day<0)return[];const out=[];(MIDX[dayIso(day)]||[]).forEach(it=>{if(!crewOfPlay(it.text).length)return;const p=playName(it.text);if(p&&!out.includes(p))out.push(p);});return out;}
 let _apK=null,_apV=null;
 const EXTRA_PLAYS=['KANLI NİGAR','KAFKAS TEBEŞİR DAİRESİ','KURTLAR SOFRASI']; /* kadrosu/aylık programı olmasa da oyun seçiminde çıksın */
-function allPlays(){const cr=M.crew,len=(cr||[]).length;if(_apV&&_apK&&_apK[0]===MIDX&&_apK[1]===cr&&_apK[2]===len)return _apV.slice();
+/* oyun listesi: BÜTÜN OYUNLAR dosyasındaki sezon sekmesi (yeni sezonda yalnız SEASON_TAB değişir) */
+const SEASON_TAB='2025-2026 SEZONU',SEASON_KEY='idt_sezon_oyunlari:'+SEASON_TAB;
+var SEASON_PLAYS=(()=>{try{return JSON.parse(localStorage.getItem(SEASON_KEY)||'[]')||[];}catch(e){return [];}})();
+function seasonParse(d){const all=[];if(Array.isArray(d.headers))all.push(d.headers);(d.rows||[]).forEach(r=>all.push(r));
+  const cells=r=>Array.isArray(r)?r:Object.values(r||{});let col=0,key=null;
+  for(const r of all){const i=cells(r).findIndex(v=>nk(String(v||''))===nk('OYUN ADI'));if(i>=0){col=i;break;}}
+  if(all.length&&!Array.isArray(all[0])){key=Object.keys(all[0]).find(k=>nk(k)===nk('OYUN ADI'))||null;}
+  const out=[],seen=new Set();for(const r of all){const v=String((key&&!Array.isArray(r)?r[key]:cells(r)[col])||'').trim();if(!v||nk(v)===nk('OYUN ADI'))continue;const p=playName(v);if(p&&!seen.has(nk(p))){seen.add(nk(p));out.push(p);}}
+  return out.sort((a,b)=>a.localeCompare(b,'tr'));}
+function seasonPaint(){const dl=document.getElementById('responsibility-options');if(dl&&SEASON_PLAYS.length)dl.innerHTML=SEASON_PLAYS.map(p=>'<option value="'+esc(p)+'"></option>').join('');
+  const L=document.getElementById('seasonList');if(L)L.innerHTML=SEASON_PLAYS.length?SEASON_PLAYS.map(p=>'<li>'+esc(p)+'</li>').join(''):'<li>Liste henüz okunamadı.</li>';
+  const n=document.getElementById('seasonN');if(n)n.textContent=SEASON_PLAYS.length+' oyun';}
+async function seasonLoad(){const r=await fetch(SHEET_API+encodeURIComponent(SEASON_TAB)+'?fresh=1',{cache:'no-store'});if(!r.ok)throw new Error('HTTP '+r.status);
+  const l=seasonParse(await r.json());if(!l.length)throw new Error('sekme boş geldi');
+  SEASON_PLAYS=l;try{localStorage.setItem(SEASON_KEY,JSON.stringify(l));}catch(e){}seasonPaint();return l;}
+async function seasonAdd(){const inp=$('#seasonIn'),b=$('#seasonAddB'),msg=$('#seasonMsg'),name=trUp(inp.value.trim().replace(/\s+/g,' '));
+  const say=(t,bad)=>{msg.textContent=t;msg.style.color=bad?'#a32b1f':'#1d6b31';};
+  if(!name)return say('Önce oyun adını yaz.',1);if(b.disabled)return;b.disabled=true;say('E-Tabloya yazılıyor…');
+  try{const cur=await seasonLoad();if(cur.some(p=>nk(p)===nk(playName(name))))return say('Bu oyun listede zaten var.',1);
+    const r=await fetch(SHEET_API+encodeURIComponent(SEASON_TAB)+'/row',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({values:[name,'','','']})});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    SEASON_PLAYS=[...SEASON_PLAYS,playName(name)].sort((a,b)=>a.localeCompare(b,'tr'));try{localStorage.setItem(SEASON_KEY,JSON.stringify(SEASON_PLAYS));}catch(e){}
+    seasonPaint();inp.value='';say('“'+name+'” '+SEASON_TAB+' sekmesine eklendi.');
+  }catch(e){say('Eklenemedi ('+(e&&e.message||e)+'). İnterneti kontrol edip tekrar dene.',1);}finally{b.disabled=false;}}
+function seasonDlg(){ask('Oyunlar · '+SEASON_TAB,'<div style="display:flex;gap:8px"><input type="text" id="seasonIn" placeholder="Yeni oyun adı…" style="flex:1;min-width:0"><button type="button" class="btn gold" id="seasonAddB">+ Oyun ekle</button></div><p id="seasonMsg" role="status" style="margin:8px 0;min-height:1.2em;font-weight:600"></p><small id="seasonN"></small><ul id="seasonList" style="margin:6px 0 0;padding-left:18px;line-height:1.7"></ul>',null);
+  document.querySelector('#dlgF').lastElementChild.textContent='Kapat';
+  $('#seasonAddB').onclick=seasonAdd;$('#seasonIn').onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();seasonAdd();}};
+  seasonPaint();seasonLoad().catch(e=>{const m=$('#seasonMsg');if(m){m.textContent='E-Tablodan okunamadı ('+e.message+').';m.style.color='#a32b1f';}});}
+setTimeout(()=>{const b=document.getElementById('seasonB');if(b)b.onclick=seasonDlg;seasonLoad().catch(()=>{});},0);
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)seasonLoad().catch(()=>{});});
+function allPlays(){if(SEASON_PLAYS.length)return SEASON_PLAYS.slice();const cr=M.crew,len=(cr||[]).length;if(_apV&&_apK&&_apK[0]===MIDX&&_apK[1]===cr&&_apK[2]===len)return _apV.slice();
   const s=new Set();Object.values(MIDX).forEach(a=>a.forEach(it=>{if(crewOfPlay(it.text).length){const p=playName(it.text);p&&s.add(p);}}));(M.crew||[]).forEach(c=>{const p=playName(c.play||'');p&&s.add(p);});
   EXTRA_PLAYS.forEach(p=>s.add(p));
   _apV=[...s].sort((a,b)=>a.localeCompare(b,'tr'));_apK=[MIDX,cr,len];return _apV.slice();}
@@ -3609,7 +3640,7 @@ function drawTags(editor){
 }
 function addTag(editor){const input=editor.querySelector('.play-add-input'),value=editor.querySelector('textarea'),p=input.value.trim();if(!p)return;const tags=value.value.split('\n').map(x=>x.trim()).filter(Boolean);if(!tags.some(x=>nk(x)===nk(p)))tags.push(p);value.value=tags.join('\n');input.value='';drawTags(editor);input.focus();}
 const originalAsk=ask;ask=function(){originalAsk.apply(this,arguments);document.querySelectorAll('.responsibility-editor').forEach(drawTags);};
-const options=document.createElement('datalist');options.id='responsibility-options';options.innerHTML=[...new Set((M.crew||[]).map(c=>c.play).filter(Boolean))].map(p=>'<option value="'+esc(p)+'"></option>').join('');document.body.appendChild(options);
+const options=document.createElement('datalist');options.id='responsibility-options';options.innerHTML=[...new Set((M.crew||[]).map(c=>c.play).filter(Boolean))].map(p=>'<option value="'+esc(p)+'"></option>').join('');document.body.appendChild(options);seasonPaint();
 document.addEventListener('click',e=>{const editor=e.target.closest('.responsibility-editor');if(!editor)return;const remove=e.target.closest('[data-remove-play]');if(remove){const value=editor.querySelector('textarea'),tags=value.value.split('\n').map(x=>x.trim()).filter(Boolean);tags.splice(+remove.dataset.removePlay,1);value.value=tags.join('\n');drawTags(editor);}else if(e.target.closest('.play-add-button'))addTag(editor);});
 document.addEventListener('input',e=>{const inp=e.target.closest&&e.target.closest('.play-title-input');if(!inp)return;const ed=inp.closest('.responsibility-editor'),tt=ed.querySelector('[id$="PlayTitles"]');let pt={};try{pt=JSON.parse(tt.value||'{}')||{};}catch(x){}const v=inp.value.trim();if(v)pt[inp.dataset.playKey]=v;else delete pt[inp.dataset.playKey];tt.value=JSON.stringify(pt);});
 document.addEventListener('keydown',e=>{if(e.target.matches('.play-title-input')&&e.key==='Enter'){e.preventDefault();e.stopPropagation();e.target.blur();return;}if(e.target.matches('.play-add-input')&&e.key==='Enter'){e.preventDefault();e.stopPropagation();addTag(e.target.closest('.responsibility-editor'));}},true);
