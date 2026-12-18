@@ -1604,14 +1604,30 @@ table.sheet td.cell{min-width:86px;height:29px}
 .mp-hero b{display:block;font-family:'Fraunces',Georgia,serif;font-size:18px;letter-spacing:.3px}
 .mp-hero small{display:block;font-size:11.5px;color:#f0dcae;margin-top:1px}
 .mp-body{padding:4px 16px 12px}
-.mp-year{margin-top:6px}
-.mp-yh{position:sticky;top:0;z-index:2;display:flex;align-items:flex-end;gap:10px;padding:12px 0 8px;background:var(--surface,#fffdfa)}
-.mp-yh b{font-family:'Fraunces',Georgia,serif;font-size:26px;font-weight:700;color:var(--primary);letter-spacing:.5px;line-height:.9}
-.mp-yh i{flex:1;height:1px;margin-bottom:4px;background:linear-gradient(90deg,var(--accent,#c58b32),rgba(197,139,50,0))}
+.mp-year{margin-top:4px}
+.mp-yh{position:sticky;top:0;z-index:2;display:flex;align-items:flex-end;gap:9px;width:100%;border:none;text-align:left;cursor:pointer;font:inherit;color:inherit;padding:12px 0 8px;background:var(--surface,#fffdfa)}
+.mp-yh .cv{align-self:center;color:var(--accent,#c58b32);transition:transform .2s ease;flex:none}
+.mp-year:not(.collapsed) .mp-yh .cv{transform:rotate(90deg)}
+.mp-yh:hover b{color:#8d2236}
+.mp-yh:focus-visible{outline:2px solid var(--accent,#c58b32);outline-offset:2px;border-radius:6px}
+.mp-yh b{font-family:'Fraunces',Georgia,serif;font-size:26px;font-weight:700;color:var(--primary);letter-spacing:.5px;line-height:.9;transition:color .15s}
+.mp-yh i{flex:1;min-width:10px;height:1px;margin-bottom:4px;background:linear-gradient(90deg,var(--accent,#c58b32),rgba(197,139,50,0))}
 .mp-spark{display:flex;align-items:flex-end;gap:2px;height:22px}
 .mp-spark s{display:block;width:4px;border-radius:2px 2px 0 0;background:#e6d9c4;text-decoration:none}
 .mp-spark s.f{background:linear-gradient(180deg,#c58b32,#8d2236)}
 .mp-yh em{font-style:normal;font-size:11px;font-weight:700;color:#7a5a18;background:var(--accent-soft,#f4e6c9);border-radius:999px;padding:2px 8px;white-space:nowrap}
+.mp-yh em.cfb{color:#fff;background:#b3261e}
+.mp-yb{display:grid;grid-template-rows:1fr;transition:grid-template-rows .24s ease}
+.mp-yi{overflow:hidden;min-height:0;padding:2px 0 4px}
+.mp-year.collapsed .mp-yb{grid-template-rows:0fr}
+.mp-year.collapsed .mp-yi{padding:0}
+.mp-year.collapsed .mp-yh{padding-bottom:10px}
+.mp-chip .cf{font-size:9.5px;font-weight:700;line-height:1.1;border-radius:999px;padding:1px 6px;margin-top:1px;white-space:nowrap}
+.mp-chip .cf.bad{color:#fff;background:#b3261e}
+.mp-chip .cf.good{color:#2d7a53;background:#e4f3ea}
+.mp-chip.on .cf.good{color:#d7f2e3;background:rgba(255,255,255,.16)}
+.mp-chip.on .cf.bad{background:#ff6b5e;color:#3a0a06}
+.mp-legend .lw{color:#fff;background:#b3261e;border-radius:999px;padding:1px 6px;font-size:10px}
 .mp-grid{display:grid;grid-template-columns:repeat(4,1fr);gap:7px}
 .mp-chip{position:relative;display:flex;flex-direction:column;align-items:center;gap:2px;border:1px solid var(--border,#ded5ca);background:#fff;color:var(--ink);border-radius:12px;padding:8px 4px 7px;font:inherit;cursor:pointer;text-align:center;transition:background .12s,border-color .12s,transform .12s,box-shadow .12s}
 .mp-chip .ic{font-size:17px;line-height:1}
@@ -6464,16 +6480,45 @@ function mpEmblem(){
    +'<path d="M37.5 6.5l1 2.6 2.6 1-2.6 1-1 2.6-1-2.6-2.6-1 2.6-1z" fill="#fff8ea"/>'
    +'</svg>';
 }
+function mpSetLabel(){
+  const lbl=document.getElementById('monthPickLbl'); if(!lbl) return;
+  const act=state.months[state.activeIdx]; lbl.textContent = act ? act.name : '—';
+}
+function mpConflictCount(m){
+  let n=0;
+  try{
+    for(let r=2;r<m.rows;r++){
+      const g=rowGames(m,r); if(g.length<2) continue;
+      const cf=buildConflict(g); if(!cf.hasCritical||!cf.cells) continue;
+      for(let c=0;c<m.cols;c++){
+        if(isCovered(m,r,c)) continue;
+        const cell=m.cells[r+'_'+c]||{};
+        if(!(cell.v||cell.tourReturn)||cell.ignoreConflict||isArchiveCell(cell)||isFreeTextCell(cell)) continue;
+        if(cf.cells.has(r+'_'+c)) n++;
+      }
+    }
+  }catch(e){}
+  return n;
+}
+function mpOpenYears(){
+  if(!window._mpOpen){
+    try{ const j=JSON.parse(localStorage.getItem('mpOpenYears')||'null'); if(Array.isArray(j)) window._mpOpen=j; }catch(e){}
+  }
+  return window._mpOpen||null;
+}
+function mpSaveOpen(panel){
+  const arr=[]; panel.querySelectorAll('.mp-year').forEach(y=>{ if(!y.classList.contains('collapsed')) arr.push(y.dataset.y); });
+  window._mpOpen=arr; try{ localStorage.setItem('mpOpenYears',JSON.stringify(arr)); }catch(e){}
+}
 function buildMonthPicker(){
-  const panel=document.getElementById('monthPanel'), lbl=document.getElementById('monthPickLbl');
-  if(!panel||!lbl) return;
-  const act=state.months[state.activeIdx];
-  lbl.textContent = act ? act.name : '—';
+  const panel=document.getElementById('monthPanel');
+  if(!panel) return;
+  mpSetLabel();
   const ICON=['❄️','💘','🌷','🌸','🌼','☀️','🏖️','🌅','🍇','🍂','🍁','🎄'];
   const monthNo=nm=>{ const u=String(nm||'').toLocaleUpperCase('tr'); let k=-1; AY_ADLARI.forEach((a,i)=>{ if(k<0 && u.includes(a)) k=i; }); return k; };
   const countOf=m=>{ let n=0; const cols=m.cols||9; for(const k in (m.cells||{})){ const q=k.split('_'); const r=+q[0], c=+q[1]; if(r>=2 && c>=2 && c<cols-1){ const v=m.cells[k]&&m.cells[k].v; if(v!=null && String(v).replace(/<[^>]*>/g,'').trim()!=='') n++; } } return n; };
-  const cnt={}; let mx=1;
-  state.months.forEach((m,i)=>{ cnt[i]=countOf(m); if(cnt[i]>mx) mx=cnt[i]; });
+  const cnt={}, cfl={}; let mx=1;
+  state.months.forEach((m,i)=>{ cnt[i]=countOf(m); cfl[i]=mpConflictCount(m); if(cnt[i]>mx) mx=cnt[i]; });
   const groups=new Map();
   sortedMonthIdx().forEach(i=>{
     const ym=String(state.months[i].name||'').match(/(20\d{2})/);
@@ -6481,23 +6526,33 @@ function buildMonthPicker(){
     if(!groups.has(yr)) groups.set(yr,[]);
     groups.get(yr).push(i);
   });
+  const actM=state.months[state.activeIdx]; const actYm=actM&&String(actM.name||'').match(/(20\d{2})/); const actYr=actYm?actYm[1]:'Diğer';
+  let openSet=mpOpenYears(); openSet = openSet ? openSet.slice() : [actYr];
+  if(openSet.indexOf(actYr)<0) openSet.push(actYr);
+  window._mpOpen=openSet;
   const now=new Date(), nowK=now.getFullYear()+'-'+now.getMonth();
   const nice=n=>{ let t=String(n||'').replace(/\s*(20\d{2})\s*/,' ').trim().toLocaleLowerCase('tr'); return t.charAt(0).toLocaleUpperCase('tr')+t.slice(1); };
-  let h='<div class="mp-hero"><div class="ht"><span class="mk">'+mpEmblem()+'</span><div><b>Program Takvimi</b><small>Yılı bul, ayın üzerine tıkla</small></div></div></div><div class="mp-body">';
+  let h='<div class="mp-hero"><div class="ht"><span class="mk">'+mpEmblem()+'</span><div><b>Program Takvimi</b><small>Yılı aç/kapat, ayın üzerine tıkla</small></div></div></div><div class="mp-body">';
   groups.forEach((arr,yr)=>{
     const byM={}; arr.forEach(i=>{ const k=monthNo(state.months[i].name); if(k>=0) byM[k]=i; });
     const full = yr!=='Diğer';
+    const isOpen = openSet.indexOf(yr)>=0;
+    let tG=0,tC=0; arr.forEach(i=>{ tG+=cnt[i]; tC+=cfl[i]; });
     let spark='';
     if(full){ for(let k=0;k<12;k++){ const i=byM[k]; const v=i!=null?cnt[i]:0; spark+='<s class="'+(i!=null?'f':'')+'" style="height:'+(i!=null?Math.max(4,Math.round(22*v/mx)):3)+'px"></s>'; } }
-    h+='<div class="mp-year"><div class="mp-yh"><b>'+escapeHtml(yr)+'</b><i></i>'+(full?'<div class="mp-spark" title="Yıl boyunca aylık program yoğunluğu">'+spark+'</div>':'')+'<em>'+arr.length+' ay</em></div><div class="mp-grid">';
+    h+='<div class="mp-year'+(isOpen?'':' collapsed')+'" data-y="'+escapeHtml(yr)+'"><button type="button" class="mp-yh" aria-expanded="'+(isOpen?'true':'false')+'" title="Yılı aç / kapat">'
+      +'<svg class="cv" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M9 6l6 6-6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>'
+      +'<b>'+escapeHtml(yr)+'</b><i></i>'+(full?'<span class="mp-spark" title="Yıl boyunca aylık program yoğunluğu">'+spark+'</span>':'')
+      +'<em>'+arr.length+' ay · '+tG+' giriş</em>'+(tC?'<em class="cfb">⚠ '+tC+'</em>':'')+'</button><div class="mp-yb"><div class="mp-yi"><div class="mp-grid">';
     const chip=(i,k)=>{
       const m=state.months[i], nm=String(m.name||'');
       const pub=!!((state.monthPub||{})[nm]||{}).publishedAt, lock=isMonthLocked(nm);
       const isNow = full && k>=0 && (yr+'-'+k)===nowK;
       const pct=Math.round(100*cnt[i]/mx);
-      return '<button type="button" role="menuitem" class="mp-chip'+(i===state.activeIdx?' on':'')+(isNow?' now':'')+(pub?' ok':'')+'" data-i="'+i+'" title="'+escapeHtml(nm)+(pub?' · Kesinleştirildi':'')+(lock?' · Kilitli':'')+'">'
+      return '<button type="button" role="menuitem" class="mp-chip'+(i===state.activeIdx?' on':'')+(isNow?' now':'')+(pub?' ok':'')+'" data-i="'+i+'" title="'+escapeHtml(nm)+' · '+cnt[i]+' giriş · '+(cfl[i]?cfl[i]+' çakışma':'çakışma yok')+(pub?' · Kesinleştirildi':'')+(lock?' · Kilitli':'')+'">'
         +'<span class="ic">'+(k>=0?ICON[k]:'📅')+'</span><span class="nm">'+escapeHtml(nice(nm))+'</span>'
         +'<span class="bar"><u style="width:'+pct+'%"></u></span><span class="ct">'+cnt[i]+' giriş</span>'
+        +(cfl[i]?'<span class="cf bad">⚠ '+cfl[i]+' çakışma</span>':'<span class="cf good">✓ çakışma yok</span>')
         +'<span class="bd">'+(lock?'🔒':(pub?'✅':''))+'</span></button>';
     };
     if(full){
@@ -6506,13 +6561,13 @@ function buildMonthPicker(){
         else h+='<div class="mp-chip ghost" title="Bu ay henüz oluşturulmadı"><span class="ic">'+ICON[k]+'</span><span class="nm">'+escapeHtml(nice(AY_ADLARI[k]))+'</span><span class="ct">oluşturulmadı</span></div>';
       }
     } else arr.forEach(i=>{ h+=chip(i,-1); });
-    h+='</div></div>';
+    h+='</div></div></div></div>';
   });
-  h+='<div class="mp-legend"><span><i class="lb"></i>Program yoğunluğu</span><span><i class="lr"></i>Bu ay</span><span>✅ Kesinleştirildi</span><span>🔒 Kilitli</span><span><i class="lg"></i>Henüz yok</span></div></div>';
+  h+='<div class="mp-legend"><span><i class="lb"></i>Program yoğunluğu</span><span><i class="lr"></i>Bu ay</span><span>✅ Kesinleştirildi</span><span>🔒 Kilitli</span><span><b class="lw">⚠ n çakışma</b></span><span><i class="lg"></i>Henüz yok</span></div></div>';
   panel.innerHTML=h;
 }
 function refreshMonthSel(){
-  try{ buildMonthPicker(); }catch(e){}
+  try{ mpSetLabel(); }catch(e){}
   const order = sortedMonthIdx();
   const sel = document.getElementById('monthSel');
   sel.innerHTML = order.map(i=>`<option value="${i}" ${i===state.activeIdx?'selected':''}>${escapeHtml(state.months[i].name)}</option>`).join('');
@@ -8234,7 +8289,9 @@ document.getElementById('monthSel').onchange = e=>{ _lastWorkedApplied = true; s
   btn.addEventListener('click',e=>{ e.stopPropagation(); panel.hidden ? open() : close(); });
   panel.addEventListener('click',e=>{
     e.stopPropagation();
-    const c=e.target.closest('.mp-chip'); if(!c) return;
+    const yh=e.target.closest('.mp-yh');
+    if(yh){ const box=yh.parentElement; const col=box.classList.toggle('collapsed'); yh.setAttribute('aria-expanded',col?'false':'true'); mpSaveOpen(panel); return; }
+    const c=e.target.closest('.mp-chip'); if(!c||c.classList.contains('ghost')) return;
     sel.value=c.dataset.i;
     sel.dispatchEvent(new Event('change',{bubbles:true}));
     refreshMonthSel(); close(); btn.blur();
