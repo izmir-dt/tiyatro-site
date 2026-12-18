@@ -1739,6 +1739,29 @@ button.hrow:focus-visible{outline:2px solid #c58b32;outline-offset:-2px}
 .mp-sw[aria-pressed="true"] .knob{background:#c58b32}
 .mp-sw[aria-pressed="true"] .knob i{transform:translateX(18px)}
 .mp-panel:not(.hol-on) .mp-info,.mp-panel:not(.hol-on) .mp-hol,.mp-panel:not(.hol-on) .mp-chip .hd,.mp-panel:not(.hol-on) .mp-legend .lhol{display:none}
+/* kompakt başlık: tek satır */
+.mp-panel{max-height:min(70vh,540px) !important}
+.mp-hero{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:9px 14px !important}
+.mp-hero .ht{gap:9px;justify-content:flex-start}
+.mp-hero .mk{width:34px !important;height:34px !important}.mp-hero .mk svg{width:34px;height:34px}
+.mp-hero b{font-size:15px !important}
+.mp-hero small{font-size:10.5px !important;margin-top:0 !important}
+.mp-hero .hsw{margin-top:0 !important}
+.mp-sw{padding:3px 5px 3px 11px !important;gap:7px !important;font-size:11.5px !important}
+.mp-sw .knob{width:34px !important;height:18px !important}.mp-sw .knob i{top:2px !important;left:2px !important;width:14px !important;height:14px !important}
+.mp-sw[aria-pressed="true"] .knob i{transform:translateX(16px) !important}
+.mp-hero .hsw{display:flex;gap:6px;flex-wrap:wrap}
+.mp-hero small{display:none !important}
+.mtour{display:flex;gap:6px;align-items:center;overflow-x:auto;scrollbar-width:thin;margin:8px 0 2px;padding:6px 2px 8px;border-bottom:1px solid var(--border,#ded5ca)}
+.mtour[hidden]{display:none}
+.mtour .yr{flex:none;font-size:11px;font-weight:800;color:#7a5a18;background:var(--accent-soft,#f4e6c9);border-radius:999px;padding:3px 9px;margin-left:4px}
+.mtour .yr:first-child{margin-left:0}
+.mtour button{flex:none;border:1px solid var(--border,#ded5ca);background:#fff;color:var(--ink);border-radius:999px;padding:5px 13px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;white-space:nowrap;transition:background .12s,border-color .12s}
+.mtour button:hover{background:#fbf3e2;border-color:#c58b32}
+.mtour button.on{background:#641322;border-color:#641322;color:#fff;box-shadow:0 2px 6px rgba(100,19,34,.28)}
+.mtour button.ok::after{content:" ✓";color:#2e7d4f;font-weight:800}
+.mtour button.on.ok::after{color:#9fe3b8}
+@media print{.mtour{display:none !important}}
 .mp-info .ih .ihide{margin-left:auto;border:none;cursor:pointer;font:inherit;font-size:11.5px;font-weight:800;color:#fff;background:#8d2236;border-radius:999px;padding:3px 11px}
 .mp-info .ih .ihide:hover{background:#641322}
 </style>
@@ -1905,6 +1928,7 @@ button.hrow:focus-visible{outline:2px solid #c58b32;outline-offset:-2px}
       </div>
     </div>
   </div>
+  <div id="monthTour" class="mtour" role="tablist" aria-label="Aylar" hidden></div>
   <div id="monthTitleRow" style="display:flex;align-items:center;justify-content:space-between;gap:12px">
     <h2 id="monthTitle" style="margin:6px 0 8px"></h2>
     <div id="ttToggleWrap" style="display:flex;flex-shrink:0;gap:8px;align-items:center;flex-wrap:wrap">
@@ -6630,6 +6654,41 @@ function mpHolidays(y,mi){
   });
   return out.sort((p,q)=>p.d-q.d).map(o=>{ o.wd=new Date(y,mi,o.d).getDay(); return o; });
 }
+/* ---- Tur: tablonun üstünde tüm aylar, tıkla-geç ---- */
+function mpTourOn(){
+  if(window._mpTourOn==null){ try{ window._mpTourOn=(localStorage.getItem('mpTourOn')==='1'); }catch(e){ window._mpTourOn=false; } }
+  return !!window._mpTourOn;
+}
+function mpSetTour(on){
+  window._mpTourOn=!!on;
+  try{ localStorage.setItem('mpTourOn',on?'1':'0'); }catch(e){}
+  mpTourRender();
+}
+function mpTourRender(){
+  const box=document.getElementById('monthTour'); if(!box) return;
+  const on=mpTourOn();
+  box.hidden=!on; if(!on){ box.innerHTML=''; return; }
+  let h='', lastY=null;
+  sortedMonthIdx().forEach(i=>{
+    const nm=String(state.months[i].name||'');
+    const ym=nm.match(/(20\d{2})/), y=ym?ym[1]:'';
+    if(y!==lastY){ lastY=y; if(y) h+='<span class="yr">'+y+'</span>'; }
+    const label=nm.replace(/\s*(20\d{2})\s*/,' ').trim().toLocaleLowerCase('tr');
+    const pub=!!((state.monthPub||{})[nm]||{}).publishedAt;
+    h+='<button type="button" role="tab" data-i="'+i+'" aria-selected="'+(i===state.activeIdx)+'" class="'+(i===state.activeIdx?'on':'')+(pub?' ok':'')+'" title="'+escapeHtml(nm)+(pub?' · Kesinleştirildi':'')+'">'+escapeHtml(label.charAt(0).toLocaleUpperCase('tr')+label.slice(1))+'</button>';
+  });
+  box.innerHTML=h;
+  const a=box.querySelector('button.on'); if(a){ const l=a.offsetLeft-box.clientWidth/2+a.offsetWidth/2; box.scrollLeft=Math.max(0,l); }
+}
+(function(){
+  const box=document.getElementById('monthTour'); if(!box) return;
+  box.addEventListener('click',e=>{
+    const b=e.target.closest('button[data-i]'); if(!b) return;
+    const sel=document.getElementById('monthSel'); if(!sel) return;
+    sel.value=b.dataset.i; sel.dispatchEvent(new Event('change',{bubbles:true}));
+    refreshMonthSel();
+  });
+})();
 function mpHolOn(){
   if(window._mpHolOn==null){ try{ window._mpHolOn=(localStorage.getItem('mpHolOn')==='1'); }catch(e){ window._mpHolOn=false; } }
   return !!window._mpHolOn;
@@ -6752,7 +6811,8 @@ function buildMonthPicker(){
     return '<span class="hd" aria-hidden="true">'+hs.slice(0,3).map(o=>'<b class="'+(o.half?'h':'')+'">'+o.d+'</b>').join('')+(hs.length>3?'<b class="more">+'+(hs.length-3)+'</b>':'')+'</span>';
   };
   let h='<div class="mp-hero"><div class="ht"><span class="mk">'+mpEmblem()+'</span><div><b>Program Takvimi</b><small>Yılı aç/kapat, ayın üzerine tıkla</small></div></div>'
-    +'<div class="hsw"><button type="button" class="mp-sw" aria-pressed="'+(mpHolOn()?'true':'false')+'" title="Resmî tatil günlerini göster / gizle"><span class="sl">🗓 Resmî günleri göster</span><span class="knob"><i></i></span></button></div></div><div class="mp-body">';
+    +'<div class="hsw"><button type="button" class="mp-sw" aria-pressed="'+(mpHolOn()?'true':'false')+'" title="Resmî tatil günlerini göster / gizle"><span class="sl">🗓 Resmî günler</span><span class="knob"><i></i></span></button>'
+    +'<button type="button" class="mp-sw mp-sw-tour" aria-pressed="'+(mpTourOn()?'true':'false')+'" title="Tabloların üstünde tüm ayları gösteren hızlı geçiş şeridi"><span class="sl">🧭 Tur</span><span class="knob"><i></i></span></button></div></div><div class="mp-body">';
   groups.forEach((arr,yr)=>{
     const byM={}; arr.forEach(i=>{ const k=monthNo(state.months[i].name); if(k>=0) byM[k]=i; });
     const full = yr!=='Diğer';
@@ -6804,6 +6864,7 @@ function buildMonthPicker(){
 }
 function refreshMonthSel(){
   try{ mpSetLabel(); }catch(e){}
+  try{ mpTourRender(); }catch(e){}
   const order = sortedMonthIdx();
   const sel = document.getElementById('monthSel');
   sel.innerHTML = order.map(i=>`<option value="${i}" ${i===state.activeIdx?'selected':''}>${escapeHtml(state.months[i].name)}</option>`).join('');
@@ -8538,6 +8599,7 @@ document.getElementById('monthSel').onchange = e=>{ _lastWorkedApplied = true; s
   panel.addEventListener('mouseleave',()=>{ if(!panel.classList.contains('hol-on')) return; clearTimeout(tShow); clearTimeout(tBack); tBack=setTimeout(()=>{ const ay=mpActiveYM(); if(ay) mpShowInfo(ay.y,ay.m); },700); });
   panel.addEventListener('click',e=>{
     e.stopPropagation();
+    const tw=e.target.closest('.mp-sw-tour'); if(tw){ mpSetTour(!mpTourOn()); tw.setAttribute('aria-pressed',mpTourOn()?'true':'false'); return; }
     if(e.target.closest('.mp-sw')){ mpSetHol(!mpHolOn()); return; }
     if(e.target.closest('.ihide')){ mpSetHol(false); return; }
     const yh=e.target.closest('.mp-yh');
