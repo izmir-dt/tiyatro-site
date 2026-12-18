@@ -1769,6 +1769,10 @@ button.hrow:focus-visible{outline:2px solid #c58b32;outline-offset:-2px}
 .mtour button.on{background:#641322;border-color:#641322;color:#fff;box-shadow:0 2px 6px rgba(100,19,34,.28)}
 .mtour button.ok::after{content:" ✓";color:#2e7d4f;font-weight:800}
 .mtour button.on.ok::after{color:#9fe3b8}
+.mtour button.yr{display:inline-flex;align-items:center;gap:4px;border:1px solid #e0cda6;background:var(--accent-soft,#f4e6c9);color:#7a5a18;font-size:11px;font-weight:800;padding:4px 10px;margin-left:4px}
+.mtour button.yr:first-child{margin-left:0}
+.mtour button.yr:hover{background:#f1e1bd;border-color:#c58b32}
+.mtour button.yr small{font-size:10px;font-weight:700;opacity:.8}
 @media print{.mtour{display:none !important}}
 .mp-info .ih .ihide{margin-left:auto;border:none;cursor:pointer;font:inherit;font-size:11.5px;font-weight:800;color:#fff;background:#8d2236;border-radius:999px;padding:3px 11px}
 .mp-info .ih .ihide:hover{background:#641322}
@@ -6684,14 +6688,25 @@ function mpTourRender(){
   const box=document.getElementById('monthTour'); if(!box) return;
   const on=mpTourOn();
   box.hidden=!on; if(!on){ box.innerHTML=''; return; }
-  let h='', lastY=null;
+  let coll={}; try{ coll=JSON.parse(localStorage.getItem('mpTourColl')||'{}')||{}; }catch(e){}
+  const groups=[]; let cur=null;
   sortedMonthIdx().forEach(i=>{
     const nm=String(state.months[i].name||'');
     const ym=nm.match(/(20\d{2})/), y=ym?ym[1]:'';
-    if(y!==lastY){ lastY=y; if(y) h+='<span class="yr">'+y+'</span>'; }
-    const label=nm.replace(/\s*(20\d{2})\s*/,' ').trim().toLocaleLowerCase('tr');
-    const pub=!!((state.monthPub||{})[nm]||{}).publishedAt;
-    h+='<button type="button" role="tab" data-i="'+i+'" aria-selected="'+(i===state.activeIdx)+'" class="'+(i===state.activeIdx?'on':'')+(pub?' ok':'')+'" title="'+escapeHtml(nm)+(pub?' · Kesinleştirildi':'')+'">'+escapeHtml(label.charAt(0).toLocaleUpperCase('tr')+label.slice(1))+'</button>';
+    if(!cur||cur.y!==y){ cur={y:y,items:[]}; groups.push(cur); }
+    cur.items.push(i);
+  });
+  let h='';
+  groups.forEach(g=>{
+    const closed=!!(g.y&&coll[g.y]);
+    if(g.y) h+='<button type="button" class="yr" data-y="'+g.y+'" aria-expanded="'+(!closed)+'" title="Yılı göster / gizle">'+g.y+' <span class="cv">'+(closed?'▸':'▾')+'</span>'+(closed?'<small>'+g.items.length+' ay</small>':'')+'</button>';
+    if(closed) return;
+    g.items.forEach(i=>{
+      const nm=String(state.months[i].name||'');
+      const label=nm.replace(/\s*(20\d{2})\s*/,' ').trim().toLocaleLowerCase('tr');
+      const pub=!!((state.monthPub||{})[nm]||{}).publishedAt;
+      h+='<button type="button" role="tab" data-i="'+i+'" aria-selected="'+(i===state.activeIdx)+'" class="'+(i===state.activeIdx?'on':'')+(pub?' ok':'')+'" title="'+escapeHtml(nm)+(pub?' · Kesinleştirildi':'')+'">'+escapeHtml(label.charAt(0).toLocaleUpperCase('tr')+label.slice(1))+'</button>';
+    });
   });
   box.innerHTML=h;
   const a=box.querySelector('button.on'); if(a){ const l=a.offsetLeft-box.clientWidth/2+a.offsetWidth/2; box.scrollLeft=Math.max(0,l); }
@@ -6699,6 +6714,8 @@ function mpTourRender(){
 (function(){
   const box=document.getElementById('monthTour'); if(!box) return;
   box.addEventListener('click',e=>{
+    const yb=e.target.closest('button.yr[data-y]');
+    if(yb){ let c={}; try{ c=JSON.parse(localStorage.getItem('mpTourColl')||'{}')||{}; }catch(_){} c[yb.dataset.y]=!c[yb.dataset.y]; try{ localStorage.setItem('mpTourColl',JSON.stringify(c)); }catch(_){} mpTourRender(); return; }
     const b=e.target.closest('button[data-i]'); if(!b) return;
     const sel=document.getElementById('monthSel'); if(!sel) return;
     sel.value=b.dataset.i; sel.dispatchEvent(new Event('change',{bubbles:true}));
@@ -6837,7 +6854,7 @@ function buildMonthPicker(){
     let spark='';
     if(full){ for(let k=0;k<12;k++){ const i=byM[k]; const v=i!=null?cnt[i]:0; spark+='<s class="'+(i!=null?'f':'')+'" style="height:'+(i!=null?Math.max(4,Math.round(22*v/mx)):3)+'px"></s>'; } }
     h+='<div class="mp-year'+(isOpen?'':' collapsed')+'" data-y="'+escapeHtml(yr)+'"><button type="button" class="mp-yh" aria-expanded="'+(isOpen?'true':'false')+'" title="Yılı göster / gizle">'
-      +'<span class="yt"><b>'+escapeHtml(yr)+'</b><small>'+arr.length+' ay · '+tG+' giriş</small></span>'
+      +'<span class="yt"><b>'+escapeHtml(yr)+'</b><small title="Programa girilmiş oyun/etkinlik sayısı (tabloda dolu hücre). Aynı oyun farklı günlerde ayrı sayılır.">'+arr.length+' ay · '+tG+' oyun</small></span>'
       +'<span class="sp"></span>'+(full?'<span class="mp-spark" title="Yıl boyunca aylık program yoğunluğu">'+spark+'</span>':'')
       +(tC?'<em class="cfb" title="Bu yıldaki toplam çakışan hücre">⚠ '+tC+' çakışma</em>':'')
       +'<span class="tg"><span class="tg-t"></span><svg class="cv" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>'
@@ -6849,9 +6866,9 @@ function buildMonthPicker(){
       const pct=Math.round(100*cnt[i]/mx);
       const hs=(full&&k>=0)?mpHolidays(+yr,k):[];
       const hTitle=hs.length?' · Resmî gün: '+hs.map(o=>o.d+' '+o.name).join(', '):'';
-      return '<button type="button" role="menuitem" class="mp-chip'+(i===state.activeIdx?' on':'')+(isNow?' now':'')+(pub?' ok':'')+'" data-i="'+i+'"'+((full&&k>=0)?' data-ym="'+yr+'-'+k+'"':'')+' title="'+escapeHtml(nm)+' · '+cnt[i]+' giriş · '+(cfl[i]?cfl[i]+' çakışma':'çakışma yok')+(pub?' · Kesinleştirildi':'')+(lock?' · Kilitli':'')+escapeHtml(hTitle)+'">'
+      return '<button type="button" role="menuitem" class="mp-chip'+(i===state.activeIdx?' on':'')+(isNow?' now':'')+(pub?' ok':'')+'" data-i="'+i+'"'+((full&&k>=0)?' data-ym="'+yr+'-'+k+'"':'')+' title="'+escapeHtml(nm)+' · '+cnt[i]+' oyun · '+(cfl[i]?cfl[i]+' çakışma':'çakışma yok')+(pub?' · Kesinleştirildi':'')+(lock?' · Kilitli':'')+escapeHtml(hTitle)+'">'
         +pills(yr,k)+'<span class="ic">'+(k>=0?ICON[k]:'📅')+'</span><span class="nm">'+escapeHtml(nice(nm))+'</span>'
-        +'<span class="bar"><u style="width:'+pct+'%"></u></span><span class="ct">'+cnt[i]+' giriş</span>'
+        +'<span class="bar"><u style="width:'+pct+'%"></u></span><span class="ct" title="Programa girilmiş oyun/etkinlik sayısı (tabloda dolu hücre). Aynı oyun farklı günlerde ayrı sayılır.">'+cnt[i]+' oyun</span>'
         +(cfl[i]?'<span class="cf bad">⚠ '+cfl[i]+' çakışma</span>':'<span class="cf good">✓ çakışma yok</span>')
         +'<span class="bd">'+(lock?'🔒':(pub?'✅':''))+'</span></button>';
     };
