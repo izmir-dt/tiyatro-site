@@ -1729,6 +1729,18 @@ button.hrow:focus-visible{outline:2px solid #c58b32;outline-offset:-2px}
 .mp-info .ir{display:flex;align-items:flex-start;gap:10px;padding:4px 0}
 .mp-info .inone,.mp-info .inote{font-size:12px;color:#5b4a3d;padding:2px 0}
 .mp-info .inote{margin-top:4px}
+/* --- resmî günler anahtarı (varsayılan kapalı) --- */
+.mp-hero .hsw{position:relative;display:flex;justify-content:center;margin-top:11px}
+.mp-sw{display:inline-flex;align-items:center;gap:10px;border:1px solid rgba(255,255,255,.38);background:rgba(255,255,255,.12);color:#fff;border-radius:999px;padding:5px 6px 5px 14px;font:inherit;font-size:12.5px;font-weight:700;cursor:pointer;transition:background .15s}
+.mp-sw:hover{background:rgba(255,255,255,.22)}
+.mp-sw:focus-visible{outline:2px solid #f6d98e;outline-offset:2px}
+.mp-sw .knob{position:relative;width:40px;height:22px;border-radius:999px;background:rgba(0,0,0,.38);transition:background .2s;flex:none}
+.mp-sw .knob i{position:absolute;top:3px;left:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.35);transition:transform .2s}
+.mp-sw[aria-pressed="true"] .knob{background:#c58b32}
+.mp-sw[aria-pressed="true"] .knob i{transform:translateX(18px)}
+.mp-panel:not(.hol-on) .mp-info,.mp-panel:not(.hol-on) .mp-hol,.mp-panel:not(.hol-on) .mp-chip .hd,.mp-panel:not(.hol-on) .mp-legend .lhol{display:none}
+.mp-info .ih .ihide{margin-left:auto;border:none;cursor:pointer;font:inherit;font-size:11.5px;font-weight:800;color:#fff;background:#8d2236;border-radius:999px;padding:3px 11px}
+.mp-info .ih .ihide:hover{background:#641322}
 </style>
 <main>
 <section id="program" class="active" role="tabpanel">
@@ -6618,6 +6630,18 @@ function mpHolidays(y,mi){
   });
   return out.sort((p,q)=>p.d-q.d).map(o=>{ o.wd=new Date(y,mi,o.d).getDay(); return o; });
 }
+function mpHolOn(){
+  if(window._mpHolOn==null){ try{ window._mpHolOn=(localStorage.getItem('mpHolOn')==='1'); }catch(e){ window._mpHolOn=false; } }
+  return !!window._mpHolOn;
+}
+function mpSetHol(on){
+  window._mpHolOn=!!on;
+  try{ localStorage.setItem('mpHolOn',on?'1':'0'); }catch(e){}
+  const panel=document.getElementById('monthPanel'); if(!panel) return;
+  panel.classList.toggle('hol-on',!!on);
+  const sw=panel.querySelector('.mp-sw'); if(sw) sw.setAttribute('aria-pressed',on?'true':'false');
+  if(on){ const ay=mpActiveYM(); if(ay){ const el=document.getElementById('mpInfo'); if(el) delete el.dataset.k; mpShowInfo(ay.y,ay.m); } }
+}
 function mpEvLc(k){ const t=AY_ADLARI[k].toLocaleLowerCase('tr'); return t.charAt(0).toLocaleUpperCase('tr')+t.slice(1); }
 /* Bir resmî gün olayının ortak özeti (hem yıllık liste hem hover şeridi kullanır) */
 function mpEvSummary(e,y){
@@ -6650,7 +6674,7 @@ function mpYearHolidayHtml(y,byYM){
 /* Hover/odak şeridi: sabit yükseklikli alt alan */
 function mpInfoHtml(y,mi){
   const evs=mpEvents(y).filter(e=>e.mi===mi);
-  let h='<div class="mp-ic"><div class="ih"><span class="it">🗓 '+escapeHtml(mpEvLc(mi)+' '+y)+'</span><span class="is">resmî günler</span></div>';
+  let h='<div class="mp-ic"><div class="ih"><span class="it">🗓 '+escapeHtml(mpEvLc(mi)+' '+y)+'</span><span class="is">resmî günler</span><button type="button" class="ihide" title="Resmî günleri gizle">Gizle ✕</button></div>';
   if(!evs.length) h+='<div class="inone">Bu ayda resmî tatil yok.</div>';
   evs.forEach(e=>{ h+='<div class="ir">'+mpEvSummary(e,y)+'</div>'; });
   if(!MP_REL_EV[y]) h+='<div class="inote">ℹ️ '+y+' yılının dinî bayram tarihleri tanımlı değil; yalnızca sabit millî günler gösteriliyor.</div>';
@@ -6726,7 +6750,8 @@ function buildMonthPicker(){
     const hs=mpHolidays(+yr,k); if(!hs.length) return '';
     return '<span class="hd" aria-hidden="true">'+hs.slice(0,3).map(o=>'<b class="'+(o.half?'h':'')+'">'+o.d+'</b>').join('')+(hs.length>3?'<b class="more">+'+(hs.length-3)+'</b>':'')+'</span>';
   };
-  let h='<div class="mp-hero"><div class="ht"><span class="mk">'+mpEmblem()+'</span><div><b>Program Takvimi</b><small>Yılı aç/kapat, ayın üzerine tıkla</small></div></div></div><div class="mp-body">';
+  let h='<div class="mp-hero"><div class="ht"><span class="mk">'+mpEmblem()+'</span><div><b>Program Takvimi</b><small>Yılı aç/kapat, ayın üzerine tıkla</small></div></div>'
+    +'<div class="hsw"><button type="button" class="mp-sw" aria-pressed="'+(mpHolOn()?'true':'false')+'" title="Resmî tatil günlerini göster / gizle"><span class="sl">🗓 Resmî günleri göster</span><span class="knob"><i></i></span></button></div></div><div class="mp-body">';
   groups.forEach((arr,yr)=>{
     const byM={}; arr.forEach(i=>{ const k=monthNo(state.months[i].name); if(k>=0) byM[k]=i; });
     const full = yr!=='Diğer';
@@ -6771,9 +6796,10 @@ function buildMonthPicker(){
     }
     h+='</div></div></div>';
   });
-  h+='<div class="mp-legend"><span><i class="lb"></i>Program yoğunluğu</span><span><i class="lr"></i>Bu ay</span><span>✅ Kesinleştirildi</span><span>🔒 Kilitli</span><span><b class="lw">⚠ n çakışma</b></span><span><b class="lh">23</b>Resmî tatil günü</span><span><b class="lh h">28</b>Yarım gün</span><span><i class="lg"></i>Henüz yok</span></div></div><div class="mp-info" id="mpInfo" aria-live="polite"></div>';
+  h+='<div class="mp-legend"><span><i class="lb"></i>Program yoğunluğu</span><span><i class="lr"></i>Bu ay</span><span>✅ Kesinleştirildi</span><span>🔒 Kilitli</span><span><b class="lw">⚠ n çakışma</b></span><span class="lhol"><b class="lh">23</b>Resmî tatil günü</span><span class="lhol"><b class="lh h">28</b>Yarım gün</span><span><i class="lg"></i>Henüz yok</span></div></div><div class="mp-info" id="mpInfo" aria-live="polite"></div>';
   panel.innerHTML=h;
-  const ay=mpActiveYM(); if(ay) mpShowInfo(ay.y,ay.m);
+  panel.classList.toggle('hol-on',mpHolOn());
+  if(mpHolOn()){ const ay=mpActiveYM(); if(ay) mpShowInfo(ay.y,ay.m); }
 }
 function refreshMonthSel(){
   try{ mpSetLabel(); }catch(e){}
@@ -8499,6 +8525,7 @@ document.getElementById('monthSel').onchange = e=>{ _lastWorkedApplied = true; s
   /* Hover: kısa gecikme + hemen geri dönmeme → titreme/hızlı açılıp kapanma olmaz */
   let tShow=null, tBack=null;
   function infoFor(t,delay){
+    if(!panel.classList.contains('hol-on')) return;
     const c=t.closest&&t.closest('.mp-chip[data-ym]'); if(!c) return;
     clearTimeout(tBack); clearTimeout(tShow);
     const q=c.dataset.ym.split('-');
@@ -8507,9 +8534,11 @@ document.getElementById('monthSel').onchange = e=>{ _lastWorkedApplied = true; s
   panel.addEventListener('mouseover',e=>infoFor(e.target,170));
   panel.addEventListener('mouseout',e=>{ if(e.target.closest&&e.target.closest('.mp-chip')) clearTimeout(tShow); });
   panel.addEventListener('focusin',e=>infoFor(e.target,0));
-  panel.addEventListener('mouseleave',()=>{ clearTimeout(tShow); clearTimeout(tBack); tBack=setTimeout(()=>{ const ay=mpActiveYM(); if(ay) mpShowInfo(ay.y,ay.m); },700); });
+  panel.addEventListener('mouseleave',()=>{ if(!panel.classList.contains('hol-on')) return; clearTimeout(tShow); clearTimeout(tBack); tBack=setTimeout(()=>{ const ay=mpActiveYM(); if(ay) mpShowInfo(ay.y,ay.m); },700); });
   panel.addEventListener('click',e=>{
     e.stopPropagation();
+    if(e.target.closest('.mp-sw')){ mpSetHol(!mpHolOn()); return; }
+    if(e.target.closest('.ihide')){ mpSetHol(false); return; }
     const yh=e.target.closest('.mp-yh');
     if(yh){ const box=yh.parentElement; const col=box.classList.toggle('collapsed'); yh.setAttribute('aria-expanded',col?'false':'true'); mpSaveOpen(panel); return; }
     const hh=e.target.closest('.mp-hh');
