@@ -6880,8 +6880,10 @@ function buildMonthPicker(){
   const ICON=['❄️','💘','🌷','🌸','🌼','☀️','🏖️','🌅','🍇','🍂','🍁','🎄'];
   const monthNo=nm=>{ const u=String(nm||'').toLocaleUpperCase('tr'); let k=-1; AY_ADLARI.forEach((a,i)=>{ if(k<0 && u.includes(a)) k=i; }); return k; };
   const countOf=m=>{ let n=0; const cols=m.cols||9; for(const k in (m.cells||{})){ const q=k.split('_'); const r=+q[0], c=+q[1]; if(r>=2 && c>=2 && c<cols-1){ const v=m.cells[k]&&m.cells[k].v; if(v!=null && String(v).replace(/<[^>]*>/g,'').trim()!=='') n++; } } return n; };
-  const cnt={}, cfl={}; let mx=1;
-  state.months.forEach((m,i)=>{ cnt[i]=countOf(m); cfl[i]=mpConflictCount(m); if(cnt[i]>mx) mx=cnt[i]; });
+  const cnt={}, cfl={}, ply={}; let mx=1;
+  const _tm={}, _ps={};
+  try{ collectShowings().forEach(s=>{ _tm[s.mi]=(_tm[s.mi]||0)+1; (_ps[s.mi]=_ps[s.mi]||new Set()).add(s.play); }); }catch(e){}
+  state.months.forEach((m,i)=>{ cnt[i]=(i in _tm||!_ps[i])?(_tm[i]||0):countOf(m); ply[i]=_ps[i]?_ps[i].size:0; cfl[i]=mpConflictCount(m); if(cnt[i]>mx) mx=cnt[i]; });
   const groups=new Map();
   sortedMonthIdx().forEach(i=>{
     const ym=String(state.months[i].name||'').match(/(20\d{2})/);
@@ -6910,7 +6912,7 @@ function buildMonthPicker(){
     let spark='';
     if(full){ for(let k=0;k<12;k++){ const i=byM[k]; const v=i!=null?cnt[i]:0; spark+='<s class="'+(i!=null?'f':'')+'" style="height:'+(i!=null?Math.max(4,Math.round(22*v/mx)):3)+'px"></s>'; } }
     h+='<div class="mp-year'+(isOpen?'':' collapsed')+'" data-y="'+escapeHtml(yr)+'"><button type="button" class="mp-yh" aria-expanded="'+(isOpen?'true':'false')+'" title="Yılı göster / gizle">'
-      +'<span class="yt"><b>'+escapeHtml(yr)+'</b><small title="Programa girilmiş oyun/etkinlik sayısı (tabloda dolu hücre). Aynı oyun farklı günlerde ayrı sayılır.">'+arr.length+' ay · '+tG+' oyun</small></span>'
+      +'<span class="yt"><b>'+escapeHtml(yr)+'</b><small title="Programdaki temsil sayısı (not, tur başlığı ve arşiv hücreleri hariç). Aynı oyun farklı günlerde ayrı temsil sayılır.">'+arr.length+' ay · '+tG+' temsil</small></span>'
       +'<span class="sp"></span>'+(full?'<span class="mp-spark" title="Yıl boyunca aylık program yoğunluğu">'+spark+'</span>':'')
       +(tC?'<em class="cfb" title="Bu yıldaki toplam çakışan hücre">⚠ '+tC+' çakışma</em>':'')
       +'<span class="tg"><span class="tg-t"></span><svg class="cv" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>'
@@ -6922,9 +6924,9 @@ function buildMonthPicker(){
       const pct=Math.round(100*cnt[i]/mx);
       const hs=(full&&k>=0)?mpHolidays(+yr,k):[];
       const hTitle=hs.length?' · Resmî gün: '+hs.map(o=>o.d+' '+o.name).join(', '):'';
-      return '<button type="button" role="menuitem" class="mp-chip'+(i===state.activeIdx?' on':'')+(isNow?' now':'')+(pub?' ok':'')+'" data-i="'+i+'"'+((full&&k>=0)?' data-ym="'+yr+'-'+k+'"':'')+' title="'+escapeHtml(nm)+' · '+cnt[i]+' oyun · '+(cfl[i]?cfl[i]+' çakışma':'çakışma yok')+(pub?' · Kesinleştirildi':'')+(lock?' · Kilitli':'')+escapeHtml(hTitle)+'">'
+      return '<button type="button" role="menuitem" class="mp-chip'+(i===state.activeIdx?' on':'')+(isNow?' now':'')+(pub?' ok':'')+'" data-i="'+i+'"'+((full&&k>=0)?' data-ym="'+yr+'-'+k+'"':'')+' title="'+escapeHtml(nm)+' · '+cnt[i]+' temsil · '+ply[i]+' oyun · '+(cfl[i]?cfl[i]+' çakışma':'çakışma yok')+(pub?' · Kesinleştirildi':'')+(lock?' · Kilitli':'')+escapeHtml(hTitle)+'">'
         +pills(yr,k)+'<span class="ic">'+(k>=0?ICON[k]:'📅')+'</span><span class="nm">'+escapeHtml(nice(nm))+'</span>'
-        +'<span class="bar"><u style="width:'+pct+'%"></u></span><span class="ct" title="Programa girilmiş oyun/etkinlik sayısı (tabloda dolu hücre). Aynı oyun farklı günlerde ayrı sayılır.">'+cnt[i]+' oyun</span>'
+        +'<span class="bar"><u style="width:'+pct+'%"></u></span><span class="ct" title="Programdaki temsil sayısı (not, tur başlığı ve arşiv hücreleri hariç). Aynı oyun farklı günlerde ayrı temsil sayılır.">'+cnt[i]+' temsil</span>'
         +(cfl[i]?'<span class="cf bad">⚠ '+cfl[i]+' çakışma</span>':'<span class="cf good">✓ çakışma yok</span>')
         +'<span class="bd">'+(lock?'🔒':(pub?'✅':''))+'</span></button>';
     };
