@@ -6666,22 +6666,31 @@ function mpSetLabel(){
   const lbl=document.getElementById('monthPickLbl'); if(!lbl) return;
   const act=state.months[state.activeIdx]; lbl.textContent = act ? act.name : '—';
 }
-function mpConflictCount(m){
-  let n=0;
+/* Çakışmalar GÜN bazında sayılır (matine/akşam satırları ve çift hücre aynı çakışmayı
+   iki kez saymaz). Bir günün tüm çakışan hücreleri "yok say" ise o gün sayılmaz. */
+function mpConflictList(m){
+  const out=[], seen=new Set();
   try{
     for(let r=2;r<m.rows;r++){
       const g=rowGames(m,r); if(g.length<2) continue;
+      const dk=normNameKey(dateTextOfRow(m,r))||('r'+r);
+      if(seen.has(dk)) continue;
       const cf=buildConflict(g); if(!cf.hasCritical||!cf.cells) continue;
-      for(let c=0;c<m.cols;c++){
-        if(isCovered(m,r,c)) continue;
-        const cell=m.cells[r+'_'+c]||{};
-        if(!(cell.v||cell.tourReturn)||cell.ignoreConflict||isArchiveCell(cell)||isFreeTextCell(cell)) continue;
-        if(cf.cells.has(r+'_'+c)) n++;
-      }
+      seen.add(dk);
+      let first=null;
+      cf.cells.forEach(k=>{
+        const q=k.split('_'), rr=+q[0], cc=+q[1];
+        if(isCovered(m,rr,cc)) return;
+        const cell=m.cells[k]||{};
+        if(!(cell.v||cell.tourReturn)||cell.ignoreConflict||isArchiveCell(cell)||isFreeTextCell(cell)) return;
+        if(!first||rr<first.r||(rr===first.r&&cc<first.c)) first={r:rr,c:cc};
+      });
+      if(first) out.push({r:first.r,c:first.c,date:dateTextOfRow(m,r)||''});
     }
   }catch(e){}
-  return n;
+  return out;
 }
+function mpConflictCount(m){ return mpConflictList(m).length; }
 /* ---- Resmî tatiller (T.C. 2429 sayılı Kanun) ----
    Olay biçimi: [ayNo, ilkGün, sonGün, ad, arifeGünü(opsiyonel, yarım gün)] */
 const MP_FIXED_EV=[
@@ -6857,22 +6866,31 @@ function mpSetLabel(){
   const lbl=document.getElementById('monthPickLbl'); if(!lbl) return;
   const act=state.months[state.activeIdx]; lbl.textContent = act ? act.name : '—';
 }
-function mpConflictCount(m){
-  let n=0;
+/* Çakışmalar GÜN bazında sayılır (matine/akşam satırları ve çift hücre aynı çakışmayı
+   iki kez saymaz). Bir günün tüm çakışan hücreleri "yok say" ise o gün sayılmaz. */
+function mpConflictList(m){
+  const out=[], seen=new Set();
   try{
     for(let r=2;r<m.rows;r++){
       const g=rowGames(m,r); if(g.length<2) continue;
+      const dk=normNameKey(dateTextOfRow(m,r))||('r'+r);
+      if(seen.has(dk)) continue;
       const cf=buildConflict(g); if(!cf.hasCritical||!cf.cells) continue;
-      for(let c=0;c<m.cols;c++){
-        if(isCovered(m,r,c)) continue;
-        const cell=m.cells[r+'_'+c]||{};
-        if(!(cell.v||cell.tourReturn)||cell.ignoreConflict||isArchiveCell(cell)||isFreeTextCell(cell)) continue;
-        if(cf.cells.has(r+'_'+c)) n++;
-      }
+      seen.add(dk);
+      let first=null;
+      cf.cells.forEach(k=>{
+        const q=k.split('_'), rr=+q[0], cc=+q[1];
+        if(isCovered(m,rr,cc)) return;
+        const cell=m.cells[k]||{};
+        if(!(cell.v||cell.tourReturn)||cell.ignoreConflict||isArchiveCell(cell)||isFreeTextCell(cell)) return;
+        if(!first||rr<first.r||(rr===first.r&&cc<first.c)) first={r:rr,c:cc};
+      });
+      if(first) out.push({r:first.r,c:first.c,date:dateTextOfRow(m,r)||''});
     }
   }catch(e){}
-  return n;
+  return out;
 }
+function mpConflictCount(m){ return mpConflictList(m).length; }
 function buildMonthPicker(){
   const panel=document.getElementById('monthPanel');
   if(!panel) return;
@@ -6914,7 +6932,7 @@ function buildMonthPicker(){
     h+='<div class="mp-year'+(isOpen?'':' collapsed')+'" data-y="'+escapeHtml(yr)+'"><button type="button" class="mp-yh" aria-expanded="'+(isOpen?'true':'false')+'" title="Yılı göster / gizle">'
       +'<span class="yt"><b>'+escapeHtml(yr)+'</b><small title="Programdaki temsil sayısı (not, tur başlığı ve arşiv hücreleri hariç). Aynı oyun farklı günlerde ayrı temsil sayılır.">'+arr.length+' ay · '+tG+' temsil</small></span>'
       +'<span class="sp"></span>'+(full?'<span class="mp-spark" title="Yıl boyunca aylık program yoğunluğu">'+spark+'</span>':'')
-      +(tC?'<em class="cfb" title="Bu yıldaki toplam çakışan hücre">⚠ '+tC+' çakışma</em>':'')
+      +(tC?'<em class="cfb" title="Bu yıldaki toplam çakışan gün (yok sayılanlar hariç)">⚠ '+tC+' çakışma</em>':'')
       +'<span class="tg"><span class="tg-t"></span><svg class="cv" viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/></svg></span></button>'
       +'<div class="mp-yb"><div class="mp-yi"><div class="mp-grid">';
     const chip=(i,k)=>{
@@ -6927,7 +6945,7 @@ function buildMonthPicker(){
       return '<button type="button" role="menuitem" class="mp-chip'+(i===state.activeIdx?' on':'')+(isNow?' now':'')+(pub?' ok':'')+'" data-i="'+i+'"'+((full&&k>=0)?' data-ym="'+yr+'-'+k+'"':'')+' title="'+escapeHtml(nm)+' · '+cnt[i]+' temsil · '+ply[i]+' oyun · '+(cfl[i]?cfl[i]+' çakışma':'çakışma yok')+(pub?' · Kesinleştirildi':'')+(lock?' · Kilitli':'')+escapeHtml(hTitle)+'">'
         +pills(yr,k)+'<span class="ic">'+(k>=0?ICON[k]:'📅')+'</span><span class="nm">'+escapeHtml(nice(nm))+'</span>'
         +'<span class="bar"><u style="width:'+pct+'%"></u></span><span class="ct" title="Programdaki temsil sayısı (not, tur başlığı ve arşiv hücreleri hariç). Aynı oyun farklı günlerde ayrı temsil sayılır.">'+cnt[i]+' temsil</span>'
-        +(cfl[i]?'<span class="cf bad">⚠ '+cfl[i]+' çakışma</span>':'<span class="cf good">✓ çakışma yok</span>')
+        +(cfl[i]?'<span class="cf bad" title="Tıkla: ilk çakışan hücreye git (tekrar tıkla: sonraki)">⚠ '+cfl[i]+' çakışma</span>':'<span class="cf good">✓ çakışma yok</span>')
         +'<span class="bd">'+(lock?'🔒':(pub?'✅':''))+'</span></button>';
     };
     if(full){
@@ -7028,12 +7046,18 @@ function buildMonthTemplate(monthNum /*1-12*/, year, prev){
 }
 async function addBlankMonth(){
   const suggest = (function(){
-    // Sonraki ayı öner
-    const now = new Date();
-    const nm = now.getMonth()+2; // 1-based +1
-    const y = now.getFullYear() + (nm>12?1:0);
-    const idx = ((nm-1)%12);
-    return AY_ADLARI[idx]+' '+y;
+    // Programdaki en son ayın ardından gelen, henüz olmayan ayı öner
+    let best=-1;
+    state.months.forEach(mo=>{
+      const t=String(mo.name||'').trim().toLocaleUpperCase('tr').split(/\s+/);
+      const a=AY_ADLARI.indexOf(t[0]||''), y=parseInt(t[1]||'',10);
+      if(a>=0 && y && y*12+a>best) best=y*12+a;
+    });
+    if(best<0){ const now=new Date(); best=now.getFullYear()*12+now.getMonth(); }
+    const have=new Set(state.months.map(mo=>String(mo.name||'').trim().toLocaleUpperCase('tr')));
+    let v=best+1, nm;
+    for(let i=0;i<24;i++,v++){ nm=AY_ADLARI[v%12]+' '+Math.floor(v/12); if(!have.has(nm)) break; }
+    return nm;
   })();
   const nm = await sitePrompt('Yeni ay adı (ör. TEMMUZ 2026):', suggest, 'Yeni ay ekle');
   if(!nm) return;
@@ -8697,6 +8721,23 @@ document.getElementById('monthSel').onchange = e=>{ _lastWorkedApplied = true; s
     if(yh){ const box=yh.parentElement; const col=box.classList.toggle('collapsed'); yh.setAttribute('aria-expanded',col?'false':'true'); mpSaveOpen(panel); return; }
     const hh=e.target.closest('.mp-hh');
     if(hh){ const box=hh.parentElement; const col=box.classList.toggle('collapsed'); hh.setAttribute('aria-expanded',col?'false':'true'); mpSaveOpen(panel); return; }
+    const cfb=e.target.closest('.mp-chip .cf.bad');
+    if(cfb){
+      const ch=cfb.closest('.mp-chip'), mi=+ch.dataset.i, lst=mpConflictList(state.months[mi]||{rows:0});
+      if(lst.length){
+        window.__mpCfIdx=window.__mpCfIdx||{};
+        const k=((window.__mpCfIdx[mi]!=null?window.__mpCfIdx[mi]+1:0))%lst.length; window.__mpCfIdx[mi]=k;
+        const t=lst[k];
+        sel.value=String(mi); sel.dispatchEvent(new Event('change',{bubbles:true})); refreshMonthSel(); close(); btn.blur();
+        setTimeout(()=>{
+          try{ setSel(t.r,t.c,t.r,t.c); }catch(_){}
+          const td=document.querySelector('#sheet td[data-r="'+t.r+'"][data-c="'+t.c+'"]');
+          if(td){ td.scrollIntoView({block:'center',inline:'center'}); td.focus&&td.focus({preventScroll:true}); }
+          setStatus('⚠ Çakışma '+(k+1)+'/'+lst.length+(t.date?' — '+t.date:'')+'. Sonrakine geçmek için aynı ay rozetine tekrar tıklayın; kabul edecekseniz F6 ile yok sayın.');
+        },60);
+        return;
+      }
+    }
     const c=e.target.closest('.mp-chip,.hrow'); if(!c||c.classList.contains('ghost')||c.classList.contains('off')||c.dataset.i==null) return;
     sel.value=c.dataset.i;
     sel.dispatchEvent(new Event('change',{bubbles:true}));
